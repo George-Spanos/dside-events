@@ -22,6 +22,10 @@ import puppeteer from "puppeteer-core";
 
 const REPO = path.join(import.meta.dir, "..");
 const REPORT = path.join(REPO, "seed", "snfcc-watch-report.txt");
+// Machine-readable snapshot the auto-publisher pushes to production.
+const DRAFT = path.join(REPO, "seed", "drafts", "auto", "snfcc.tsv");
+const TSV_HEADER = ["title", "date", "time", "venue", "price", "tags", "description",
+  "label1", "url1", "label2", "url2", "label3", "url3", "until", "weekdays"];
 const STATE = path.join(import.meta.dir, ".snfcc-watch-state"); // last run timestamp
 const PROD_URL = "https://events.dside.studio";
 const SNFCC = "https://www.snfcc.org";
@@ -38,6 +42,46 @@ const lines = [];
 const out = (...m) => { lines.push(...m); };
 
 const norm = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+const cell = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
+
+// "2026-12-01 20:30:00" or "2026-12-01T20:30:00+02:00" → { date, time:"HH:MM" }.
+function dateTimeParts(s) {
+  const m = String(s || "").match(/(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+  return m ? { date: m[1], time: m[2] ? `${m[2]}:${m[3]}` : "" } : { date: "", time: "" };
+}
+
+// JSON-LD offers can be an object or an array; price may be absent.
+function offerPrice(offers) {
+  const o = Array.isArray(offers) ? offers[0] : offers;
+  if (!o || typeof o !== "object") return "";
+  const p = o.price ?? o.lowPrice;
+  if (p === undefined || p === null || p === "") return "";
+  return cell(o.priceCurrency ? `${p} ${o.priceCurrency}` : String(p));
+}
+
+// One row per calendar day of a (possibly multi-day) event, capped at 14.
+function eventDates(startDate, endDate) {
+  const start = dateTimeParts(startDate).date;
+  const end = dateTimeParts(endDate).date;
+  if (!start) return [];
+  if (!end || end <= start) return [start];
+  const days = [];
+  const last = new Date(`${end}T00:00:00Z`);
+  for (let d = new Date(`${start}T00:00:00Z`); d <= last && days.length < 14; d = new Date(d.getTime() + 864e5)) {
+    days.push(d.toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+// Full regenerated snapshot: header comments + one row per upcoming show.
+function writeDraft(source, file, rows) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const head = [`# auto-source: ${source}`,
+                `# generated: ${new Date().toISOString()}`,
+                `# ${TSV_HEADER.join("\t")}`];
+  fs.writeFileSync(file, [...head, ...rows.map((r) => r.map(cell).join("\t"))].join("\n") + "\n");
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -117,7 +161,9 @@ async function main() {
             const j = JSON.parse(m[1]);
             for (const n of j["@graph"] || [j]) {
               if (n["@type"] === "Event" || (Array.isArray(n["@type"]) && n["@type"].includes("Event")))
-                found.push({ name: n.name, start: n.startDate, end: n.endDate, offers: n.offers?.url || n.url });
+                found.push({ name: n.name, start: n.startDate, end: n.endDate,
+                             description: n.description, price: offerPrice(n.offers),
+                             offers: n.offers?.url || n.url });
             }
           } catch {}
         }
@@ -140,6 +186,25 @@ async function main() {
       if (r.isNew) out(`        ${r.page}`);
     }
     out(`\ntotal new: ${fresh.length}`);
+
+    const draft = [];
+    const seenDraft = new Set();
+    for (const r of rows) {
+      const { time } = dateTimeParts(r.start);
+      for (const day of eventDates(r.start, r.end)) {
+        const row = [cell(r.name), day, time,
+          "Stavros Niarchos Foundation Cultural Center (SNFCC)",
+          cell(r.price), "concert", cell(r.description),
+          "Event page (SNFCC)", cell(r.offers || r.page),
+          "", "", "", "", "", ""];
+        const key = row.join("\t");
+        if (seenDraft.has(key)) continue;
+        seenDraft.add(key);
+        draft.push(row);
+      }
+    }
+    writeDraft("snfcc", DRAFT, draft);
+
     fs.writeFileSync(STATE, new Date().toISOString());
     return fresh.length;
   } finally {

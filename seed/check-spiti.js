@@ -22,6 +22,10 @@ import puppeteer from "puppeteer-core";
 
 const REPO = path.join(import.meta.dir, "..");
 const REPORT = path.join(REPO, "seed", "spiti-watch-report.txt");
+// Machine-readable snapshot the auto-publisher pushes to production.
+const DRAFT = path.join(REPO, "seed", "drafts", "auto", "mood-spiti.tsv");
+const TSV_HEADER = ["title", "date", "time", "venue", "price", "tags", "description",
+  "label1", "url1", "label2", "url2", "label3", "url3", "until", "weekdays"];
 const PROD_URL = "https://events.dside.studio";
 const MOOD =
   "https://events.musicofourdesire.com/venue/spiti_art_bar/events/upcoming";
@@ -38,6 +42,23 @@ const lines = [];
 const out = (...m) => { lines.push(...m); };
 
 const norm = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+const cell = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
+
+// "2026-12-01 21:30:00" or "2026-12-01T21:30:00+02:00" → { date, time:"HH:MM" }.
+function dateTimeParts(s) {
+  const m = String(s || "").match(/(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+  return m ? { date: m[1], time: m[2] ? `${m[2]}:${m[3]}` : "" } : { date: "", time: "" };
+}
+
+// Full regenerated snapshot: header comments + one row per upcoming show.
+function writeDraft(source, file, rows) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const head = [`# auto-source: ${source}`,
+                `# generated: ${new Date().toISOString()}`,
+                `# ${TSV_HEADER.join("\t")}`];
+  fs.writeFileSync(file, [...head, ...rows.map((r) => r.map(cell).join("\t"))].join("\n") + "\n");
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -116,6 +137,22 @@ async function main() {
       if (r.isNew && r.url) out(`        ${r.url}`);
     }
     out(`\ntotal new: ${fresh.length}`);
+
+    const draft = [];
+    const seenDraft = new Set();
+    for (const r of upcoming) {
+      const { date, time } = dateTimeParts(r.start);
+      if (!date) continue;
+      const row = [cell(r.name), date, time, "Spiti Art Bar, Kerameikos",
+        "", "concert", "", "Event page (Mood)", cell(r.url),
+        "", "", "", "", "", ""];
+      const key = row.join("\t");
+      if (seenDraft.has(key)) continue;
+      seenDraft.add(key);
+      draft.push(row);
+    }
+    writeDraft("mood-spiti", DRAFT, draft);
+
     return fresh.length;
   } finally {
     await browser.close();
