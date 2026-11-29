@@ -106,7 +106,7 @@ prod-curator-links: ## list every production curator with their secret link, sav
 	$(PROD) exec -T events /dside-events poster-links | tee curators.txt
 
 prod-seed: ## publish every seed/*.tsv on production as a curator from curators.txt (FILE=seed/one.tsv for a single file, CURATOR=george-spanos); safe to re-run, events that exist are skipped
-	@files="$(if $(FILE),$(FILE),$(sort $(wildcard seed/*.tsv)))"; \
+	@files="$(if $(FILE),$(FILE),$(sort $(filter-out seed/auto-%.tsv,$(wildcard seed/*.tsv))))"; \
 	test -n "$$files" || { echo 'no seed files: expected seed/*.tsv'; exit 2; }; \
 	for f in $$files; do test -f "$$f" || { echo "no such file: $$f"; exit 2; }; done; \
 	link=$$(awk -v p="poster $(CURATOR)" 'index($$0, p" ")==1 || $$0==p {getline; print $$2}' curators.txt | grep '^http' | tail -1); \

@@ -57,6 +57,7 @@ if ! curl -fsS --max-time 60 -A "$ua" -o "$tmpdir/prod.html" "$prod_url/upcoming
   exit 1
 fi
 python3 - "$REPO" "$tmpdir/prod.html" > "$known" <<'PY'
+import html as html_mod
 import pathlib, sys
 repo = pathlib.Path(sys.argv[1])
 html = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace")
@@ -70,13 +71,17 @@ def norm(s):
     return " ".join(s.casefold().split())
 
 # (norm_title, date) pairs from prod: date from the slug tail -YYYY-MM-DD.
+# The segment after href="/e/ runs to the closing quote (then the anchor
+# text), so cut the slug on '"' — and unescape the anchor text, which
+# arrives HTML-escaped (&amp; for &, &#34; for quotes in event titles).
 known = set()
 for href in html.split('href="/e/')[1:]:
-    t = href.split(">", 1)[1].split("<", 1)[0].strip()
+    slug = href.split('"', 1)[0].rstrip("/")
+    t = html_mod.unescape(href.split(">", 1)[1].split("<", 1)[0].strip())
     if not t:
         continue
-    parts = href.split("/", 1)[0].rsplit("-", 3)
-    if len(parts) == 4 and parts[1].isdigit() and parts[2].isdigit() and parts[3].isdigit():
+    parts = slug.rsplit("-", 3)
+    if len(parts) == 4 and all(p.isdigit() for p in parts[1:]):
         known.add((norm(t), f"{parts[1]}-{parts[2]}-{parts[3]}"))
     else:
         known.add((norm(t), "*"))  # undated: block this title on every date

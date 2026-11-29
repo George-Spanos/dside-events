@@ -67,8 +67,12 @@ function eventDates(startDate, endDate) {
   if (!start) return [];
   if (!end || end <= start) return [start];
   const days = [];
+  // A range listing may have started days ago (season runs Nov→Jan): the
+  // draft covers only the days still ahead, never the past ones.
+  const today = new Date().toISOString().slice(0, 10);
+  const first = start < today ? today : start;
   const last = new Date(`${end}T00:00:00Z`);
-  for (let d = new Date(`${start}T00:00:00Z`); d <= last && days.length < 14; d = new Date(d.getTime() + 864e5)) {
+  for (let d = new Date(`${first}T00:00:00Z`); d <= last && days.length < 14; d = new Date(d.getTime() + 864e5)) {
     days.push(d.toISOString().slice(0, 10));
   }
   return days;
@@ -142,17 +146,48 @@ async function main() {
         return j;
       }, paged), `REST page ${paged}`);
       recent.push(...recs);
-      if (recs.length < 100 || recs.every((r) => new Date(r.modified) <= since)) break;
+      if (recs.length < 100) break;
     }
+    // The draft must be a FULL snapshot of every upcoming event, so the
+    // auto-publisher can diff it against production; the modified-since
+    // filter would starve it (events already listed before the watermark
+    // would never be re-fetched or published). The watermark still governs
+    // the REPORT (what to tell the curator about) and the page-fetch budget:
+    // touched events first, then every unvisited upcoming event.
     recent = recent.filter((r) => new Date(r.modified) > since);
     // Each event exists once per language translation with the same link.
-    const unique = [...new Map(recent.map((r) => [r.link, r])).values()];
-    out(`${unique.length} event(s) touched since then on snfcc.org (${recent.length} records)`);
+    const touched = [...new Map(recent.map((r) => [r.link, r])).values()];
+    out(`${touched.length} event(s) touched since then on snfcc.org (${recent.length} records)`);
+
+    // Full upcoming list for the draft: the REST API's meta_query/meta_key
+    // filters 403/400 behind the site's edge cache, so scan the /events
+    // archive instead — it is the venue's own "what's on" page (single page,
+    // upcoming only, ~44 links). Touched events (from the modified-since
+    // scan) are merged in; each unique link's JSON-LD is fetched once below.
+    const upcomingLinks = new Set(touched.map((t) => t.link));
+    // /events 302s to /ekdiloseis (the Greek archive); read its final URL.
+    const archiveLinks = await resilient(page, () => page.evaluate(async () => {
+      const r = await fetch("/events", { headers: { "Accept": "text/html" } });
+      const t = await r.text();
+      return [...new Set([...t.matchAll(/href="(https?:\/\/www\.snfcc\.org\/event\/[^"]+)"/g)].map(m => m[1]))];
+    }), "reading /events archive links");
+    for (const link of archiveLinks) {
+      if (!upcomingLinks.has(link)) {
+        upcomingLinks.add(link);
+        touched.push({ link });
+      }
+    }
+    const unique = [...new Map(touched.map((r) => [r.link, r])).values()];
 
     const rows = [];
     const seenRow = new Set();
     for (const ev of unique) {
       // Each event page's JSON-LD carries the real startDate/endDate.
+      // NOTE: everything referenced here must be INSIDE the closure —
+      // page.evaluate stringifies this function and runs it in the page
+      // context, so outer-scope helpers (offerPrice, norm) do not exist
+      // there. An exception thrown inside would be swallowed by the bare
+      // catch below and silently empty every event. Keep it primitive.
       const events = await resilient(page, () => page.evaluate(async (url) => {
         const html = await fetch(url).then((r) => r.text());
         const found = [];
@@ -160,17 +195,29 @@ async function main() {
           try {
             const j = JSON.parse(m[1]);
             for (const n of j["@graph"] || [j]) {
-              if (n["@type"] === "Event" || (Array.isArray(n["@type"]) && n["@type"].includes("Event")))
+              if (n["@type"] === "Event" || (Array.isArray(n["@type"]) && n["@type"].includes("Event"))) {
+                const o = Array.isArray(n.offers) ? n.offers[0] : n.offers;
+                const pv = o && (o.price ?? o.lowPrice);
+                const price = (pv === undefined || pv === null || pv === "") ? ""
+                  : (o.priceCurrency ? `${pv} ${o.priceCurrency}` : String(pv));
                 found.push({ name: n.name, start: n.startDate, end: n.endDate,
-                             description: n.description, price: offerPrice(n.offers),
+                             description: n.description, price,
                              offers: n.offers?.url || n.url });
+              }
             }
-          } catch {}
+          } catch (e) { found.push({ parseError: String(e).slice(0, 80) }); }
         }
         return found;
       }, ev.link), `JSON-LD for ${ev.link}`);
       for (const e of events) {
-        if (!e.start || new Date(e.start.replace(" ", "T")) < Date.now()) continue;
+        // Skip only when the whole listing is over: a range listing
+        // (start passed, end in the future — the Christmas season, open-air
+        // installations) is still live and must reach the draft. The date
+        // expansion in eventDates() below then pins the remaining days.
+        if (!e.start || e.parseError) continue;
+        const startPast = new Date(e.start.replace(" ", "T")) < Date.now();
+        const endFuture = e.end && new Date(e.end.replace(" ", "T")) >= Date.now();
+        if (startPast && !endFuture) continue;
         // One JSON-LD block per language on the page; same (name, start) repeats.
         const key = `${norm(e.name || "")}|${e.start}`;
         if (seenRow.has(key)) continue;
