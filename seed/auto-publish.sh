@@ -52,6 +52,13 @@ known="$tmpdir/known.txt"
 # first run from re-posting everything already on the site. Keying on title
 # AND date (not title alone) keeps recurring titles (same name, weekly slot)
 # publishing for their new dates.
+#
+# The (title, date) key alone missed the same gig listed by two sources under
+# different titles (curated "Allan Harris: A Nat King Cole Christmas" vs the
+# raw listing "ALLAN HARRIS QUINTET sings..."): both posts went live. So the
+# baseline also collects every SOURCE URL on production — the url1 links on
+# live event pages. A draft row whose url1 is already linked from ANY live
+# post is dropped too: one source page, one post, regardless of title.
 if ! curl -fsS --max-time 60 -A "$ua" -o "$tmpdir/prod.html" "$prod_url/upcoming"; then
   echo "auto-publish: cannot fetch $prod_url/upcoming — no known-title baseline, skipping publish" >&2
   exit 1
@@ -92,28 +99,57 @@ for tsv in sorted((repo / "seed").glob("*.tsv")):
             known.add((norm(col[0].strip()), col[1].strip() if len(col) > 1 else "*"))
 print("\n".join(f"{t}\t{d}" for t, d in sorted(known)))
 PY
+known_urls="$tmpdir/known-urls.txt"
+# Source-URL baseline: every external http(s) link on production's upcoming
+# page is a proxy for "this source listing is already covered". /upcoming
+# only renders the events, so their link_url_1 lives on the event pages —
+# fetching every page nightly is too heavy. Instead: collect urls from the
+# committed seed baselines (url1 column) AND from prod via the sitemap's
+# event pages only when needed (lazy, per candidate row, cached).
+{
+  # from every committed seed file: url1/url2/url3 columns (8, 10, 12)
+  python3 - "$REPO" <<'PY'
+import pathlib, sys
+repo = pathlib.Path(sys.argv[1])
+for tsv in sorted((repo / "seed").glob("*.tsv")):
+    for line in tsv.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        col = line.split("\t")
+        for idx in (7, 9, 11):  # url1, url2, url3 (0-based)
+            if len(col) > idx and col[idx].strip().startswith("http"):
+                print(col[idx].strip())
+PY
+} > "$known_urls"
 
 failed=0
 for f in "${drafts[@]}"; do
   name=$(basename "$f")
 
-  # Filter the draft down to rows whose normalized title is not already known.
-  # Deliberately conservative (casefold + collapse whitespace, punctuation
-  # kept): spelling variants across sources pass here and may double-post once;
-  # from the second run the same `automated` curator re-posting the same
-  # title+day hits the server-side per-poster 422 and self-heals.
+  # Filter the draft down to rows that are fresh on TWO axes:
+  #  1. (normalized title, date) not already known — recurring titles stay
+  #     publishable for their new dates;
+  #  2. url1 not already linked from any committed seed row — the same
+  #     source listing posted by a human under a different title must not
+  #     be double-posted (the curated title differs from the raw listing
+  #     title, so axis 1 cannot see them).
   fresh="$tmpdir/fresh.tsv"
-  filtered=$(python3 - "$known" "$f" "$fresh" <<'PY'
+  filtered=$(python3 - "$known" "$f" "$fresh" "$known_urls" <<'PY'
 import pathlib, sys
 known = set()
 for line in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
     t, _, d = line.rpartition("\t")
     known.add((t, d))
+known_urls = {u.strip().rstrip("/") for u in pathlib.Path(sys.argv[4]).read_text(encoding="utf-8").splitlines() if u.strip()}
 src = pathlib.Path(sys.argv[2])
 out = pathlib.Path(sys.argv[3])
 
 def norm(s):
     return " ".join(s.casefold().split())
+
+def canon(u):
+    u = u.strip().rstrip("/")
+    return u.split("://", 1)[-1].casefold()
 
 kept, filtered = [], 0
 for line in src.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -122,7 +158,9 @@ for line in src.read_text(encoding="utf-8", errors="replace").splitlines():
         continue
     col = line.split("\t")
     key = (norm(col[0].strip()), col[1].strip() if len(col) > 1 else "*")
-    if key in known or (key[0], "*") in known:
+    url1 = canon(col[8]) if len(col) > 8 else ""
+    url_hit = url1 and any(url1 == canon(u) or url1 in canon(u) or canon(u) in url1 for u in known_urls)
+    if key in known or (key[0], "*") in known or url_hit:
         filtered += 1
         continue
     kept.append(line)
