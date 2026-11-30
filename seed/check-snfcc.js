@@ -105,6 +105,25 @@ async function resilient(page, fn, what) {
 async function main() {
   const known = new Set();
 
+  // Product scope filter. dside events lists concerts, theater, film and
+  // exhibitions (PROJECT.md; the Tag enum is exactly those four). SNFCC's
+  // archive also lists sports classes, fitness, tours, volunteering drives,
+  // workshops and wellness — out of scope; auto-publishing them would turn
+  // the site into an activities board. Blacklisting keywords lost a race
+  // with the venue's imagination (workshop names dodge every pattern), so
+  // this is an ALLOWLIST: a listing must look like a concert / theater /
+  // film / exhibition to be auto-posted. Anything else stays for the human
+  // curators, who can post it by hand if it ever fits.
+  // Regex lives OUTSIDE page.evaluate (a closure cannot see outer scopes).
+  const IN_SCOPE = new RegExp(
+    "jazz|concert|μουσική|μουσικ|τζαζ|orchestra|orchī|quartet|quintet|trio|duo|"
+    + "band|sings|swing|blues|rock|trib|tribute|"
+    + "θέατρο|theater|theatre|παράσταση|σκηνή|"
+    + "ταινία|ταινίας|film|κινηματογρ|σινεμά|προβολή|screening|"
+    + "έκθεση|εκθεση|exhibition|εγκαίνια|εγκαίνια|συλλογή|"
+    + "φεστιβάλ|festival|όπερα|opera|συμφωνητικ|symphon|"
+    + "αφιέρωμα|tribute to| live | live$|^live", "i");
+
   // What is already on the site: prod + committed seeds.
   const res = await fetch(`${PROD_URL}/upcoming`);
   const prod = await res.text();
@@ -210,11 +229,12 @@ async function main() {
         return found;
       }, ev.link), `JSON-LD for ${ev.link}`);
       for (const e of events) {
+        if (e.parseError || !e.name || !IN_SCOPE.test(e.name)) continue;
         // Skip only when the whole listing is over: a range listing
         // (start passed, end in the future — the Christmas season, open-air
         // installations) is still live and must reach the draft. The date
         // expansion in eventDates() below then pins the remaining days.
-        if (!e.start || e.parseError) continue;
+        if (!e.start) continue;
         const startPast = new Date(e.start.replace(" ", "T")) < Date.now();
         const endFuture = e.end && new Date(e.end.replace(" ", "T")) >= Date.now();
         if (startPast && !endFuture) continue;
