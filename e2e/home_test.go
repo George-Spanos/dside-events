@@ -18,9 +18,11 @@ const (
 	// column is gone.
 	linkMine = "My feed →"
 	// What the empty date card says instead of rows: the stream never
-	// collapses, so its empty copy is a spec obligation.
+	// collapses, so its empty copy is a spec obligation. Anon gets the Follow
+	// explanation (the only place it is stated); a signed-in visitor gets the
+	// plain fact — events exist or they do not, My feed is not consulted.
 	mineEmptyAnon = "Follow an event and it starts a list on this device. No sign-up, no email."
-	mineEmptyUser = "Nothing here yet. Follow an event and it shows up here."
+	emptyUpcoming = "No upcoming events yet. Check back soon."
 )
 
 // farEvents creates n events by p on consecutive days about a thousand days
@@ -144,7 +146,7 @@ func TestHome_EmptyStream_CopyForAnonAndUser(t *testing.T) {
 		wantLink bool
 	}{
 		"anon":                     {anon, mineEmptyAnon, false},
-		"user with nothing marked": {user, mineEmptyUser, true},
+		"user with nothing marked": {user, emptyUpcoming, true},
 	} {
 		r := tc.c.get("/")
 		assertStatus(t, r, 200)
@@ -333,15 +335,15 @@ func TestHome_Stream_FollowsTagFilter(t *testing.T) {
 	if rowFor(r.Body, concertSlug) != "" {
 		t.Errorf("home stream filtered by film still lists the concert /e/%s\nbody: %s", concertSlug, snippet(r.Body))
 	}
-	// A tag with nothing followed keeps the card and names the tag, rather
-	// than deleting the stream mid-session (founder, 2026-09-06).
+	// A tag with no upcoming events keeps the card and states the fact,
+	// rather than deleting the stream mid-session (founder, 2026-09-06).
 	r = alice.get("/?tag=exhibition")
 	assertStatus(t, r, 200)
 	cards := daycards(r.Body)
 	if len(cards) != 1 {
 		t.Fatalf("home stream filtered by exhibition: %d date cards, want exactly 1\nbody: %s", len(cards), snippet(r.Body))
 	}
-	if !strings.Contains(cards[0], "Nothing of yours tagged exhibition.") {
+	if !strings.Contains(cards[0], "No upcoming events tagged exhibition yet. Check back soon.") {
 		t.Errorf("empty tag card lacks the tag copy\ncard: %s", snippet(cards[0]))
 	}
 }
@@ -367,8 +369,8 @@ func TestHome_Stream_EmptyWhenOnlyPastFollowed(t *testing.T) {
 	if len(cards) != 1 {
 		t.Fatalf("past-only follow: %d date cards, want exactly 1\nbody: %s", len(cards), snippet(r.Body))
 	}
-	if !strings.Contains(cards[0], mineEmptyUser) {
-		t.Errorf("empty card lacks %q\ncard: %s", mineEmptyUser, snippet(cards[0]))
+	if !strings.Contains(cards[0], emptyUpcoming) {
+		t.Errorf("empty card lacks %q\ncard: %s", emptyUpcoming, snippet(cards[0]))
 	}
 	assertContains(t, r, `<a href="/mine">`+linkMine+`</a>`)
 	assertNotContains(t, r, past.Title)

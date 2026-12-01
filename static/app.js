@@ -35,16 +35,18 @@
         var stream = document.querySelector('.daycard'), freshStream = doc.querySelector('.daycard');
         if (stream && freshStream) {
           var cards = document.querySelectorAll('.daycard'), freshCards = doc.querySelectorAll('.daycard');
+          var parent = stream.parentNode;
           cards.forEach(function (card, i) {
             var freshCard = freshCards[i];
             if (freshCard) card.replaceWith(freshCard); else card.remove();
           });
-          for (var j = cards.length; j < freshCards.length; j++) stream.parentNode.appendChild(freshCards[j]);
+          for (var j = cards.length; j < freshCards.length; j++) parent.appendChild(freshCards[j]);
           // The pressed button was inside the subtree we just discarded, so
           // focus would fall to <body> and a keyboard visitor would restart
           // from the top of the page. Put it back on the same control, and
-          // let its aria-pressed announce the new state on the way.
-          var again = doc.querySelector('form[action="' + key + '"] [aria-pressed]');
+          // let its aria-pressed announce the new state on the way. The moved
+          // nodes left the parsed document, so the control is found here.
+          var again = document.querySelector('form[action="' + key + '"] [aria-pressed]');
           if (again) again.focus({ preventScroll: true });
           return;
         }

@@ -185,7 +185,7 @@ A warm, low-contrast paper palette carrying exactly one accent, which does all t
 
 Every page is one centred column with a hard ceiling of 110ch (`--measure`) and 1rem of side padding, with prose and forms narrowing further to 68ch (`--reading`). There is no sidebar, no sticky chrome and no overlay anywhere in the system.
 
-The home page is the one exception to single-column: `.columns` is a `grid` of `repeat(auto-fit, minmax(min(24rem, 100%), 1fr))` with a `2.5rem 3rem` gap. My feed and Upcoming sit side by side when there is room and stack — My feed first — when there is not, and the switch happens through intrinsic sizing alone.
+The home page stays single-column: it is one chronological stream of `.daycard` sections — one flat, hairline-bordered card per Athens day, stacked with the 2rem day rhythm. Each card is a 1px Fold Line box with no fill, no radius and no shadow; its header is the ordinary `.day` heading, gaining a muted `<small class="yours">` with the per-day follow count when the visitor follows at least one of that day's events.
 
 A programme row is a three-track grid: `6ch` for the time, `1fr` for the title and its stacked meta lines, `auto` for the Follow toggle. Rows carry 1rem of bottom margin; day groups open with 2rem above the heading, tightening to 0.75rem when a day heading directly follows a section label.
 

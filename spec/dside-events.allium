@@ -567,14 +567,13 @@ surface Home {
     let visible = upcoming where not follows.any(f => f.account = account and f.state = hidden)
     -- The next config.home_list_size of them, soonest first. A tag filter
     -- narrows visible before the cut (see FilterableByTag on UpcomingAll).
-    let upcoming_next = first_n(visible, config.home_list_size)      -- black box: the first n in ascending starts_at
-    -- The visitor's upcoming followed events, soonest first, at most
-    -- config.home_list_size; empty without a session. The same tag filter
-    -- narrows this column too, so both columns always show the same tag.
-    let mine_next = first_n(upcoming where follows.any(f => f.account = account and f.state = following), config.home_list_size)
+    -- The stream IS this one set: followed events do not form a second set
+    -- beside it. A followed event beyond the cut is out of the stream — it
+    -- stays visible on MyEvents, one link away.
+    let stream = first_n(visible, config.home_list_size)      -- black box: the first n in ascending starts_at
 
     exposes:
-        for e in upcoming_next:
+        for e in stream:
             e.slug
             e.title
             e.starts_at
@@ -585,92 +584,82 @@ surface Home {
             e.tags
             e.poster.name
             e.poster.slug
-        for e in mine_next:
-            e.slug
-            e.title
-            e.starts_at
-            e.venue
-            e.price
-            e.follower_count
-            e.series_count
-            e.tags
-            e.poster.name
-            e.poster.slug
+        -- Per Athens day d in stream: the number of d's events the account
+        -- follows (absent when zero; see YoursCount).
 
     provides:
         StartAccount(visitor) when visitor.session = null
-        for e in upcoming_next:
+        for e in stream:
             FollowEvent(account, e)
                 when account != null and not e.follows.any(f => f.account = account and f.state = following)
             HideEvent(account, e)
                 when account != null
             UnfollowEvent(account, e)
                 when account != null and e.follows.any(f => f.account = account and f.state = following)
-        for e in mine_next:
-            UnfollowEvent(account, e)                        -- every row of My feed is followed by construction
 
     related:
-        for e in upcoming_next:
-            EventDetail(e)
-            PosterPage(e.poster)
-        for e in mine_next:
+        for e in stream:
             EventDetail(e)
             PosterPage(e.poster)
         UpcomingAll
         MyEvents when account != null
 
     @guarantee TenAtMost
-        -- The home list never shows more than config.home_list_size events
-        -- per column; the founder chose the number and it is not a setting.
+        -- The home stream never shows more than config.home_list_size events
+        -- in total; the founder chose the number and it is not a setting.
         -- There is no pagination: the rest is one link away on UpcomingAll.
-    -- 2026-09-06: the founder renamed the column from "Mine" to "My feed" and
-    -- ruled that it always renders. It used to appear only with a session and
-    -- at least one upcoming followed event, which meant an anonymous visitor
-    -- never learned the column existed, the first Follow inserted a column
-    -- above the visitor's scroll position, and a tag filter that emptied the
-    -- column deleted it mid-session. The empty column now carries the copy
-    -- instead, which is also where a visitor without a session is told what
-    -- Follow costs.
-    @guarantee SideBySide
-        -- My feed and Upcoming are two columns of one screen, My feed first.
-        -- Both columns always render; an empty My feed states why it is empty
-        -- rather than being omitted.
+    -- 2026-12-01: the founder replaced the two-column home (Upcoming beside a
+    -- My feed column, guarantee SideBySide) with one stream of date cards. A
+    -- followed event is no longer pulled out into a column of its own; it is
+    -- marked where it sits in the stream, and a follow beyond the ten-event
+    -- cut is visible on MyEvents instead.
+    @guarantee DateCards
+        -- The stream renders as one flat card per Athens day, chronological,
+        -- each card holding that day's rows under the day heading. Days are
+        -- visibly separated by the card borders.
+    @guarantee YoursCount
+        -- Each card's header states how many of that day's rows the visitor
+        -- follows ("N of M yours"), and only when that number is above zero:
+        -- at zero the line is absent, per the founder's ruling of 2026-09-06
+        -- that a zero is not worth showing.
+    @guarantee StreamNeverEmpty
+        -- With no events in the stream, the page still renders one card for
+        -- the current Athens day carrying the empty copy. It never renders as
+        -- a bare sentence without the card around it. Without a session that
+        -- copy is the only place the visitor is told what Follow costs.
     @guidance
         -- HTTP: GET / and GET /?tag={tag}, 200 with or without a session;
         -- unknown tag 404. The filters row (all · one link per Tag) spans the
-        -- full width above both columns and narrows both. With script, a
-        -- press on a row re-renders both columns from the response, so a
-        -- followed event appears in My feed at once, and focus returns to the
-        -- control that was pressed; without script the page reloads to the
-        -- same result. Column My feed: heading "My feed", the rows of
-        -- mine_next grouped by Athens day, then the link "All of my feed →"
-        -- to /mine, shown once the visitor has an account. With no rows the
-        -- column carries one line instead: without a session, "Follow an
-        -- event and it starts a list on this device. No sign-up, no email.";
-        -- with a session, "Nothing here yet. Follow an event and it shows up
-        -- here.", or "Nothing of yours tagged {tag}." under a filter.
-        -- Column Upcoming: heading "Upcoming", the rows of
-        -- upcoming_next grouped by Athens day, then the link "All upcoming
-        -- events →" to /upcoming (carrying ?tag= when filtered); that link is
-        -- shown even when the list is empty, under the usual empty copy. The
-        -- columns sit side by side when the screen has room and stack, My
-        -- feed first, when it does not. Every row carries the Follow toggle and a plain Hide link-button (a hidden event leaves the list at once),
-        -- labelled "Follow" until pressed, then "Following" with a check mark
-        -- drawn by the stylesheet (aria-pressed) when the account follows the
-        -- event; a press without a session fires StartAccount and then
-        -- FollowEvent in the same request. Hide keeps the link accent and a
-        -- target no smaller than the text it sits under, because it cannot be
-        -- undone from this surface. Days are visibly separated. The follower
-        -- count reads "{n} following" and is shown only once someone follows:
-        -- at zero the line is absent and the row is four lines, growing to
-        -- five with the first follow. (The founder fixed the row at five
-        -- lines with zero included; on 2026-09-06 he ruled the order as
-        -- title, tags, "venue, price", "{n} following", curator, so the count
-        -- no longer sits under the curator's name and the name ends the row,
-        -- and then that a zero is not worth showing anywhere — ten rows of
-        -- "0 following" above ten curator names read as a scoreboard, which
-        -- is the thing the product exists to avoid.) Filters are plain text
-        -- links. Pages are served with Cache-Control: no-store.
+        -- full width above the stream and narrows it. With script, a press on
+        -- a row re-renders the whole stream from the response — a press can
+        -- change another card's count and empty the card the row sat in — and
+        -- focus returns to the control that was pressed; without script the
+        -- page reloads to the same result. After the cards, the link "All
+        -- upcoming events →" to /upcoming (carrying ?tag= when filtered),
+        -- shown even when the stream is empty; with an account, the link "My
+        -- feed →" to /mine beside it, which is how MyEvents stays reachable
+        -- now that no column links to it. Empty-stream copy: without a
+        -- session, "Follow an event and it starts a list on this device. No
+        -- sign-up, no email."; with a session, "No upcoming events yet. Check
+        -- back soon.", or the tag's own empty line under a filter. Every row
+        -- carries the Follow toggle and a plain Hide link-button (a hidden
+        -- event leaves the list at once), labelled "Follow" until pressed,
+        -- then "Following" with a check mark drawn by the stylesheet
+        -- (aria-pressed) when the account follows the event; a press without
+        -- a session fires StartAccount and then FollowEvent in the same
+        -- request. Hide keeps the link accent and a target no smaller than
+        -- the text it sits under, because it cannot be undone from this
+        -- surface. The follower count reads "{n} following" and is shown only
+        -- once someone follows: at zero the line is absent and the row is
+        -- four lines, growing to five with the first follow. (The founder
+        -- fixed the row at five lines with zero included; on 2026-09-06 he
+        -- ruled the order as title, tags, "venue, price", "{n} following",
+        -- curator, so the count no longer sits under the curator's name and
+        -- the name ends the row, and then that a zero is not worth showing
+        -- anywhere — ten rows of "0 following" above ten curator names read
+        -- as a scoreboard, which is the thing the product exists to avoid.)
+        -- Filters are plain text links. Pages are served with Cache-Control:
+        -- no-store.
 
 }
 

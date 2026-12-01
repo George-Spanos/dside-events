@@ -8,7 +8,7 @@ web
 
 ## Users
 
-**Primary: an Athens local, on a phone, in two modes of one habit.** The quick check — a free evening, no plan, "what is on tonight or this week" — and the occasional pass further out, marking something they don't want to miss. The same person, the same visit, no navigation step between the two: that is why My feed and Upcoming sit side by side as equal columns on the home page rather than one being a tab or a section of the other.
+**Primary: an Athens local, on a phone, in two modes of one habit.** The quick check — a free evening, no plan, "what is on tonight or this week" — and the occasional pass further out, marking something they don't want to miss. The same person, the same visit, no navigation step between the two: the home page is one chronological stream of date cards in which what the visitor follows is marked in place, per day, rather than living in a separate list.
 
 They browse without an account and never asked for one. The first press of Follow starts an anonymous account in a cookie; there is no sign-up, no email, and no personal data at any point.
 
@@ -75,7 +75,7 @@ Attendee accounts travel the same way. The account page shows a secret link (`/k
 
 1. **The curator's minute is the budget.** Posting an event must never grow into content production. Any addition to the compose form is measured against the minute it costs the person who least wants to spend it.
 2. **Nothing is measured, so nothing can be optimised against.** The absence of metrics is a product feature. A follower count is a fact displayed on a page, never a score, never social proof, and never a ranking input.
-3. **The list is the product.** Two columns and an info page. Features that add a surface, a step, or a decision are the wrong shape by default; the burden of proof is on the addition.
+3. **The list is the product.** One date-card stream and an info page. Features that add a surface, a step, or a decision are the wrong shape by default; the burden of proof is on the addition.
 4. **Never reach out.** No notifications, no email, no re-engagement. The visitor comes when they want to and finds the current state waiting.
 5. **Works before it is enhanced.** Every capability exists as a plain HTML form first. JavaScript, view transitions and the service worker are improvements on a product that is already complete without them.
 

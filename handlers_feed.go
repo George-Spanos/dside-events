@@ -184,20 +184,6 @@ func (s *Server) tagFilter(r *http.Request) (tag, empty string, err error) {
 	return tag, "No upcoming events tagged " + tag + " yet. Check back soon.", nil
 }
 
-// mineEmpty is what the My feed column says when it has no rows. Without a
-// session it is the only place the visitor learns what Follow does, so it
-// states the cost of pressing it rather than describing the empty list.
-func mineEmpty(signedIn bool, tag string) string {
-	switch {
-	case !signedIn:
-		return "Follow an event and it starts a list on this device. No sign-up, no email."
-	case tag != "":
-		return "Nothing of yours tagged " + tag + "."
-	default:
-		return "Nothing here yet. Follow an event and it shows up here."
-	}
-}
-
 // home is the front page: one chronological stream of date cards, one per
 // Athens day, each headed by the day and how many of its rows the visitor
 // follows. With no upcoming events the stream still renders one empty card
@@ -227,9 +213,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) error {
 	page.List = s.morph(s.groupByDay(toggleRows(events, back)))
 	if len(page.List.Days) == 0 {
 		today := s.midnight(time.Now())
-		// Signed out, the empty card is the only place Follow is explained;
-		// signed in, it names the tag when one is set.
-		page.Empty = mineEmpty(acct != nil, tag)
+		// The empty card is a signed-out visitor's only explanation of what
+		// Follow costs; signed in, the tag-aware copy from tagFilter states
+		// the fact and the next step.
+		page.Empty = empty
+		if acct == nil {
+			page.Empty = "Follow an event and it starts a list on this device. No sign-up, no email."
+		}
 		page.List.Days = []DayGroup{{Date: today, Label: s.dayLabel(today, time.Now())}}
 	}
 	return s.render(w, r, http.StatusOK, "home", page)

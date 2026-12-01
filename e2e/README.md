@@ -144,7 +144,7 @@ func TestOpenSecretLink_SameListOnAnotherDevice(t *testing.T) {
 
 The weed phase greps these against `^rule|^surface|^invariant` in the spec to
 find uncovered obligations. Home-page assertions cite `Home` (and its
-guarantees as `Home.TenAtMost`, `Home.SideBySide`, the config as
+guarantees as `Home.TenAtMost`, `Home.DateCards`, the config as
 `home_list_size`); `/upcoming` assertions cite
 `UpcomingAll`, which replaced the former `Feed` surface.
 

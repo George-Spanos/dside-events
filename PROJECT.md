@@ -18,7 +18,7 @@ Most individuals just want to discover events that might interest them.
 - Events have tags. Tags are a specific defined list.
 - Users - Attendees - anonymous accounts. The first Follow of an event creates the account in a cookie; no sign-up, no email, no personal data. A secret link on the account page carries it to another device. Lose the cookie and the link, lose the list.
 - Simple UI - essentially our app is 
-  - a home page: the next 10 upcoming events, next to the ones you follow, side by side.
+  - a home page: the next 10 upcoming events as one list of date cards, one card per day, each card showing how many of that day's events you follow.
   - a full list of upcoming events.
   - a list/calendar of events you follow.
   - an event details view.
