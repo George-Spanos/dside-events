@@ -129,7 +129,7 @@ func TestUpcoming_ListsBeyondTheTenth(t *testing.T) {
 	assertNotContains(t, all, linkAllUpcoming)
 }
 
-// spec: Home, HomeDateStream, MyEvents, Visitor
+// spec: Home, Home.DateCards, MyEvents, Visitor
 func TestHome_EmptyStream_CopyForAnonAndUser(t *testing.T) {
 	// An isolated server: the stream is empty only when the store is, and
 	// the shared suite has already posted events.
@@ -257,7 +257,7 @@ func TestRow_MetaLineOrder(t *testing.T) {
 	}
 }
 
-// spec: Home, HomeDateStream, FollowEvent, UnfollowEvent, HideEvent, MyEvents
+// spec: Home, Home.DateCards, FollowEvent, UnfollowEvent, HideEvent, MyEvents
 func TestHome_Stream_ShowsFollowedUpcoming(t *testing.T) {
 	s := startServer(t)
 	alice := openLink(t, s, addPoster(t, s, "Follow Poster", "").Link)
@@ -307,7 +307,7 @@ func TestHome_Stream_ShowsFollowedUpcoming(t *testing.T) {
 	assertNotContains(t, r, f.Title)
 }
 
-// spec: Home, HomeDateStream, UpcomingAll.FilterableByTag, FollowEvent
+// spec: Home, Home.DateCards, UpcomingAll.FilterableByTag, FollowEvent
 func TestHome_Stream_FollowsTagFilter(t *testing.T) {
 	s := startServer(t)
 	alice := openLink(t, s, addPoster(t, s, "Tag Poster", "").Link)
@@ -348,7 +348,7 @@ func TestHome_Stream_FollowsTagFilter(t *testing.T) {
 	}
 }
 
-// spec: Home, HomeDateStream, MyEvents, Event.is_upcoming, FollowEvent
+// spec: Home, Home.DateCards, MyEvents, Event.is_upcoming, FollowEvent
 func TestHome_Stream_EmptyWhenOnlyPastFollowed(t *testing.T) {
 	s := startServer(t)
 	alice := openLink(t, s, addPoster(t, s, "Past Poster", "").Link)
@@ -376,7 +376,7 @@ func TestHome_Stream_EmptyWhenOnlyPastFollowed(t *testing.T) {
 	assertNotContains(t, r, past.Title)
 }
 
-// spec: Home, HomeDateStream, FollowEvent, Visitor
+// spec: Home.DateCards, Home.YoursCount, Home.StreamNeverEmpty, FollowEvent, Visitor
 func TestHome_DateCardStream(t *testing.T) {
 	// With nothing in the store the stream still renders: one card for today
 	// carrying the signed-out explanation of Follow.
