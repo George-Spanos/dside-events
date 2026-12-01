@@ -1,6 +1,11 @@
 {{define "daylist"}}
 {{range .Days}}
 <h3 class="day"><b>{{if .Label}}{{.Label}} · {{end}}{{weekday .Date}}</b> {{date .Date}}</h3>
+{{template "dayrows" .}}
+{{end}}
+{{end}}
+
+{{define "dayrows"}}
 <ul class="events">
   {{range .Events}}
   <li{{if gt .SeriesCount 1}} data-series="{{.SeriesID}}"{{end}}>
@@ -25,7 +30,6 @@
   </li>
   {{end}}
 </ul>
-{{end}}
 {{end}}
 
 {{define "pastlist"}}

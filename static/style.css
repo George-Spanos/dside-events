@@ -92,9 +92,22 @@ footer { margin-top: 3rem; }
 .events, .links, .past { list-style: none; padding: 0; }
 .past li { margin-bottom: .5rem; }
 
-/* Home: Mine and Upcoming side by side when there is room, stacked otherwise */
-.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 2.5rem 3rem; }
-.columns section > h2:first-child { margin-top: 0; }
+/* Home: one date-card stream, one column, capped by the page measure above.
+   A card is a flat hairline box — rule weight is the only depth
+   (Flat-By-Default), so no fill, no radius, no shadow; buttons stay the only
+   4px elements. Days stack with the same 2rem rhythm the day headings use. */
+.daycard {
+  border: 1px solid var(--rule);
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+/* The day heading is the card's own header: keep its hairline, drop the 2rem
+   stand-off it uses to separate days in a plain list. */
+.daycard .day:first-child { margin-top: 0; }
+/* The per-day "yours" count is a note in the header, meta-sized like the row's
+   own details. It borrows the muted colour .count and .muted already carry,
+   never a new one. */
+.daycard .yours { font-size: .9375rem; white-space: nowrap; }
 
 /* Day headings: weekday bold, a rule under each day */
 .day {

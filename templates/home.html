@@ -1,15 +1,11 @@
 {{define "content"}}
 {{template "filters" .}}
-<div class="columns">
-<section class="mine">
-<h2>My feed</h2>
-{{if .Mine.Days}}{{template "daylist" .Mine}}{{else}}<p>{{.MineEmpty}}</p>{{end}}
-{{if .Account}}<p><a href="/mine">All of my feed →</a></p>{{end}}
+{{range .List.Days}}
+<section class="daycard">
+<h3 class="day"><b>{{if .Label}}{{.Label}} · {{end}}{{weekday .Date}}</b> {{date .Date}}{{if .Followed}} <small class="yours">{{.Followed}} of {{len .Events}} yours</small>{{end}}</h3>
+{{if .Events}}{{template "dayrows" .}}{{else}}<p>{{$.Empty}}</p>{{end}}
 </section>
-<section class="upcoming">
-<h2>Upcoming</h2>
-{{if .Upcoming.Days}}{{template "daylist" .Upcoming}}{{else}}<p>{{.Empty}}</p>{{end}}
+{{end}}
 <p><a href="{{.AllHref}}">All upcoming events →</a></p>
-</section>
-</div>
+{{if .Account}}<p><a href="/mine">My feed →</a></p>{{end}}
 {{end}}

@@ -29,16 +29,22 @@
       .then(function (html) {
         if (!html) return;
         var doc = new DOMParser().parseFromString(html, 'text/html');
-        // Home: a press moves the event between Mine and Upcoming, so take
-        // both columns from the response instead of patching one form.
-        var columns = document.querySelector('.columns'), freshColumns = doc.querySelector('.columns');
-        if (columns && freshColumns) {
-          columns.replaceWith(freshColumns);
+        // Home: a press changes a count in some card's header and may empty
+        // the card the row sat in, so take the whole stream from the response
+        // instead of patching one form.
+        var stream = document.querySelector('.daycard'), freshStream = doc.querySelector('.daycard');
+        if (stream && freshStream) {
+          var cards = document.querySelectorAll('.daycard'), freshCards = doc.querySelectorAll('.daycard');
+          cards.forEach(function (card, i) {
+            var freshCard = freshCards[i];
+            if (freshCard) card.replaceWith(freshCard); else card.remove();
+          });
+          for (var j = cards.length; j < freshCards.length; j++) stream.parentNode.appendChild(freshCards[j]);
           // The pressed button was inside the subtree we just discarded, so
           // focus would fall to <body> and a keyboard visitor would restart
           // from the top of the page. Put it back on the same control, and
           // let its aria-pressed announce the new state on the way.
-          var again = freshColumns.querySelector('form[action="' + key + '"] [aria-pressed]');
+          var again = doc.querySelector('form[action="' + key + '"] [aria-pressed]');
           if (again) again.focus({ preventScroll: true });
           return;
         }

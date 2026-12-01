@@ -14,11 +14,11 @@ const (
 	homeListSize = 10
 
 	linkAllUpcoming = "All upcoming events →"
-	linkAllMine     = "All of my feed →"
-	headingMine     = "<h2>My feed</h2>"
-	headingUpcoming = "<h2>Upcoming</h2>"
-	// What the My feed column says instead of rows (founder, 2026-09-06: the
-	// column always renders, so its empty copy is a spec obligation).
+	// The signed-in footer link that keeps /mine reachable now that the Mine
+	// column is gone.
+	linkMine = "My feed →"
+	// What the empty date card says instead of rows: the stream never
+	// collapses, so its empty copy is a spec obligation.
 	mineEmptyAnon = "Follow an event and it starts a list on this device. No sign-up, no email."
 	mineEmptyUser = "Nothing here yet. Follow an event and it shows up here."
 )
@@ -42,33 +42,28 @@ func farEvents(t testing.TB, p *client, n int, tag string) []eventForm {
 // eventLinks counts the event rows in s by their detail links.
 func eventLinks(s string) int { return strings.Count(s, `href="/e/`) }
 
-// upcomingSection returns the home page's Upcoming column or fails.
-func upcomingSection(t testing.TB, r resp) string {
-	t.Helper()
-	up := section(r.Body, "upcoming")
-	if up == "" {
-		t.Fatalf(`home page has no <section class="upcoming">…</section>`+"\nbody: %s", snippet(r.Body))
-	}
-	return up
-}
+// daycard matches one date card: the home stream's per-day container.
+var daycard = regexp.MustCompile(`(?s)<section class="daycard">.*?</section>`)
+
+// daycards returns the home page's date cards in order.
+func daycards(body string) []string { return daycard.FindAllString(body, -1) }
 
 // spec: Home, Home.TenAtMost, UpcomingAll, home_list_size, Visitor
-func TestHome_UpcomingColumn_TenAtMost_LinksToAll(t *testing.T) {
+func TestHome_Stream_TenAtMost_LinksToAll(t *testing.T) {
 	p := asPoster(t, poster1)
 	far := farEvents(t, p, 12, "film")
 	v := anon(t)
 
 	r := v.get("/")
 	assertStatus(t, r, 200)
-	assertContains(t, r, `<div class="columns">`)
-	assertContains(t, r, headingUpcoming)
-	up := upcomingSection(t, r)
-	// Twelve upcoming events exist at least, so the column is full: ten.
-	if n := eventLinks(up); n != homeListSize {
-		t.Errorf("home Upcoming column lists %d events, want exactly %d\nsection: %s", n, homeListSize, snippet(up))
+	// The cap applies to the whole stream, not per day: twelve upcoming
+	// events exist, so exactly ten rows render. The footer link is not a row
+	// (it points at /upcoming, never /e/), so eventLinks counts only rows.
+	if n := eventLinks(r.Body); n != homeListSize {
+		t.Errorf("home stream lists %d events, want exactly %d\nbody: %s", n, homeListSize, snippet(r.Body))
 	}
-	if !strings.Contains(up, `<a href="/upcoming">`+linkAllUpcoming+`</a>`) {
-		t.Errorf("Upcoming column lacks the footer link <a href=\"/upcoming\">%s</a>\nsection: %s", linkAllUpcoming, snippet(up))
+	if !strings.Contains(r.Body, `<a href="/upcoming">`+linkAllUpcoming+`</a>`) {
+		t.Errorf("home lacks the footer link <a href=\"/upcoming\">%s</a>\nbody: %s", linkAllUpcoming, snippet(r.Body))
 	}
 	// The two latest of the twelve are beyond the tenth whatever else exists.
 	for _, f := range far[homeListSize:] {
@@ -78,12 +73,11 @@ func TestHome_UpcomingColumn_TenAtMost_LinksToAll(t *testing.T) {
 	// Filtered by tag: same cap, and the footer link keeps the filter.
 	r = v.get("/?tag=film")
 	assertStatus(t, r, 200)
-	up = upcomingSection(t, r)
-	if n := eventLinks(up); n != homeListSize {
-		t.Errorf("home Upcoming column (tag=film) lists %d events, want exactly %d", n, homeListSize)
+	if n := eventLinks(r.Body); n != homeListSize {
+		t.Errorf("home stream (tag=film) lists %d events, want exactly %d", n, homeListSize)
 	}
-	if !strings.Contains(up, `<a href="/upcoming?tag=film">`+linkAllUpcoming+`</a>`) {
-		t.Errorf("filtered Upcoming column lacks <a href=\"/upcoming?tag=film\">%s</a>\nsection: %s", linkAllUpcoming, snippet(up))
+	if !strings.Contains(r.Body, `<a href="/upcoming?tag=film">`+linkAllUpcoming+`</a>`) {
+		t.Errorf("filtered home lacks <a href=\"/upcoming?tag=film\">%s</a>\nbody: %s", linkAllUpcoming, snippet(r.Body))
 	}
 	for _, f := range far[homeListSize:] {
 		assertNotContains(t, r, f.Title)
@@ -129,44 +123,43 @@ func TestUpcoming_ListsBeyondTheTenth(t *testing.T) {
 		}
 	}
 	// The full list is one column: no Mine section, no home footer link.
-	assertNotContains(t, all, headingMine)
+	assertNotContains(t, all, `<section class="mine">`)
 	assertNotContains(t, all, linkAllUpcoming)
 }
 
-// spec: Home, Home.SideBySide, MyEvents, Visitor
-func TestHome_MineColumn_EmptyCopyForAnonAndUnmarked(t *testing.T) {
-	createEvent(t, asPoster(t, poster1), validEvent(t, tomorrow()))
-	// The column always renders (founder, 2026-09-06). With no rows it says
-	// why it is empty; without a session that line is also the only place the
-	// visitor is told what pressing Follow costs.
+// spec: Home, HomeDateStream, MyEvents, Visitor
+func TestHome_EmptyStream_CopyForAnonAndUser(t *testing.T) {
+	// An isolated server: the stream is empty only when the store is, and
+	// the shared suite has already posted events.
+	s := startServer(t)
+	anon := newClient(t, s)
+	user := openLink(t, s, addPoster(t, s, "Empty Poster", "").Link)
+
+	// With no events the stream still renders one card, and with no session
+	// that card is the only place the visitor is told what pressing Follow
+	// costs.
 	for name, tc := range map[string]struct {
 		c        *client
 		empty    string
 		wantLink bool
 	}{
-		"anon":                     {anon(t), mineEmptyAnon, false},
-		"user with nothing marked": {newUser(t), mineEmptyUser, true},
+		"anon":                     {anon, mineEmptyAnon, false},
+		"user with nothing marked": {user, mineEmptyUser, true},
 	} {
 		r := tc.c.get("/")
 		assertStatus(t, r, 200)
-		assertContains(t, r, `<div class="columns">`)
-		assertBefore(t, r, `<section class="mine">`, `<section class="upcoming">`)
-		assertContains(t, r, headingMine)
-		mine := section(r.Body, "mine")
-		if mine == "" {
-			t.Fatalf(`%s: home page has no <section class="mine">`+"\nbody: %s", name, snippet(r.Body))
+		cards := daycards(r.Body)
+		if len(cards) != 1 {
+			t.Fatalf("%s: empty store: %d date cards, want exactly 1\nbody: %s", name, len(cards), snippet(r.Body))
 		}
-		if !strings.Contains(mine, tc.empty) {
-			t.Errorf("%s: My feed column lacks %q\nsection: %s", name, tc.empty, snippet(mine))
+		if !strings.Contains(cards[0], tc.empty) {
+			t.Errorf("%s: empty date card lacks %q\ncard: %s", name, tc.empty, snippet(cards[0]))
 		}
-		assertContains(t, r, `<section class="upcoming">`)
-		assertContains(t, r, headingUpcoming)
-		assertContains(t, r, `<a href="/upcoming">`+linkAllUpcoming+`</a>`)
 		// /mine is reachable as soon as there is an account to reach it for,
 		// so a mis-pressed Hide is always recoverable; an anonymous visitor
 		// has no list yet and gets no link.
-		if got := strings.Contains(mine, `<a href="/mine">`+linkAllMine+`</a>`); got != tc.wantLink {
-			t.Errorf("%s: link to /mine present = %v, want %v\nsection: %s", name, got, tc.wantLink, snippet(mine))
+		if got := strings.Contains(r.Body, `<a href="/mine">`+linkMine+`</a>`); got != tc.wantLink {
+			t.Errorf("%s: link to /mine present = %v, want %v\nbody: %s", name, got, tc.wantLink, snippet(r.Body))
 		}
 	}
 }
@@ -262,127 +255,172 @@ func TestRow_MetaLineOrder(t *testing.T) {
 	}
 }
 
-// spec: Home, Home.SideBySide, FollowEvent, UnfollowEvent, HideEvent, MyEvents
-func TestHome_MineColumn_ShowsFollowedUpcoming(t *testing.T) {
+// spec: Home, HomeDateStream, FollowEvent, UnfollowEvent, HideEvent, MyEvents
+func TestHome_Stream_ShowsFollowedUpcoming(t *testing.T) {
+	s := startServer(t)
+	alice := openLink(t, s, addPoster(t, s, "Follow Poster", "").Link)
 	f := validEvent(t, tomorrow())
 	f.Title = uniqTitle(t, "Followed")
-	slug := createEvent(t, asPoster(t, poster1), f)
-	alice := newUser(t)
+	slug := createEvent(t, alice, f)
 
 	// A row toggle posts back to the list it was pressed on.
 	assertRedirect(t, setEventFollow(alice, slug, "follow", "/"), "/")
 
 	r := alice.get("/")
 	assertStatus(t, r, 200)
-	assertContains(t, r, `<div class="columns">`)
-	assertBefore(t, r, `<section class="mine">`, `<section class="upcoming">`)
-	assertBefore(t, r, headingMine, headingUpcoming)
-	mine := section(r.Body, "mine")
-	if mine == "" {
-		t.Fatalf(`home page has no <section class="mine">…</section>`+"\nbody: %s", snippet(r.Body))
-	}
-	if !strings.Contains(mine, headingMine) {
-		t.Errorf("Mine section lacks %s", headingMine)
-	}
-	if !strings.Contains(mine, f.Title) {
-		t.Errorf("Mine column lacks %q\nsection: %s", f.Title, snippet(mine))
-	}
-	row := rowFor(mine, slug)
+	row := rowFor(r.Body, slug)
 	if row == "" {
-		t.Fatalf("Mine column has no row linking to /e/%s\nsection: %s", slug, snippet(mine))
+		t.Fatalf("home stream has no row for /e/%s\nbody: %s", slug, snippet(r.Body))
 	}
-	assertRowToggle(t, "home Mine column", row, slug, true)
-	if !strings.Contains(mine, `<a href="/mine">`+linkAllMine+`</a>`) {
-		t.Errorf("Mine column lacks <a href=\"/mine\">%s</a>\nsection: %s", linkAllMine, snippet(mine))
+	assertRowToggle(t, "home stream", row, slug, true)
+	// The card header states the follow, not just the pressed row.
+	if !strings.Contains(r.Body, "1 of 1 yours") {
+		t.Errorf("followed card header lacks \"1 of 1 yours\"\nbody: %s", snippet(r.Body))
 	}
-	// Both sections stand on one screen.
+	// The footer keeps /mine reachable now that the Mine column is gone.
+	assertContains(t, r, `<a href="/mine">`+linkMine+`</a>`)
 	assertContains(t, r, `<a href="/upcoming">`+linkAllUpcoming+`</a>`)
-	// Every row of the followed event on the home page is pressed (it may
-	// also sit in the Upcoming column).
-	for _, row := range rowsFor(r.Body, slug) {
-		assertRowToggle(t, "home", row, slug, true)
-	}
-	// Alice's follow is hers alone: others get the column, never her row.
-	assertNotContains(t, anon(t).get("/"), f.Title)
-	assertNotContains(t, newUser(t).get("/"), f.Title)
+	// Alice's follow is hers alone: another visitor sees the public row, but
+	// never her pressed toggle or her count.
+	other := newClient(t, s).get("/")
+	assertRowToggle(t, "other home", rowFor(other.Body, slug), slug, false)
+	assertNotContains(t, other, "yours")
 
-	// Clearing empties the column; the column stays and says so.
+	// Clearing drops the mark and the count; the event itself is public and
+	// stays in the stream.
 	assertRedirect(t, setEventFollow(alice, slug, "clear", "/"), "/")
 	r = alice.get("/")
 	assertStatus(t, r, 200)
-	assertContains(t, r, headingMine)
-	assertContains(t, r, mineEmptyUser)
-	if mine := section(r.Body, "mine"); rowFor(mine, slug) != "" {
-		t.Errorf("cleared event still sits in My feed\nsection: %s", snippet(mine))
+	if row := rowFor(r.Body, slug); row == "" {
+		t.Fatalf("home stream lost the public event after clearing\nbody: %s", snippet(r.Body))
+	} else {
+		assertRowToggle(t, "home stream", row, slug, false)
 	}
+	assertNotContains(t, r, "yours")
 
-	// A hidden event is not in My feed either.
+	// A hidden event leaves the stream for alice.
 	assertRedirect(t, setEventFollow(alice, slug, "hide", "/"), "/")
 	r = alice.get("/")
 	assertStatus(t, r, 200)
-	assertContains(t, r, headingMine)
 	assertNotContains(t, r, f.Title)
 }
 
-// spec: Home, UpcomingAll.FilterableByTag, FollowEvent
-func TestHome_MineColumn_FollowsTagFilter(t *testing.T) {
+// spec: Home, HomeDateStream, UpcomingAll.FilterableByTag, FollowEvent
+func TestHome_Stream_FollowsTagFilter(t *testing.T) {
+	s := startServer(t)
+	alice := openLink(t, s, addPoster(t, s, "Tag Poster", "").Link)
 	concert := validEvent(t, tomorrow())
 	concert.Title = uniqTitle(t, "Mine concert")
 	film := validEvent(t, tomorrow())
 	film.Title, film.Tags = uniqTitle(t, "Mine film"), []string{"film"}
-	p := asPoster(t, poster1)
-	concertSlug, filmSlug := createEvent(t, p, concert), createEvent(t, p, film)
-	alice := newUser(t)
+	concertSlug := createEvent(t, alice, concert)
+	filmSlug := createEvent(t, alice, film)
 	assertRedirect(t, setEventFollow(alice, concertSlug, "follow", "/"), "/")
 	assertRedirect(t, setEventFollow(alice, filmSlug, "follow", "/"), "/")
 
-	// Unfiltered: both followed events sit in Mine.
-	mine := section(alice.get("/").Body, "mine")
+	// Unfiltered: both followed events sit in the one stream.
+	r := alice.get("/")
 	for _, slug := range []string{concertSlug, filmSlug} {
-		if rowFor(mine, slug) == "" {
-			t.Errorf("Mine column lacks /e/%s\nsection: %s", slug, snippet(mine))
+		if rowFor(r.Body, slug) == "" {
+			t.Errorf("home stream lacks /e/%s\nbody: %s", slug, snippet(r.Body))
 		}
 	}
-	// Filtered: the Mine column narrows to the tag like Upcoming does.
-	mine = section(alice.get("/?tag=film").Body, "mine")
-	if rowFor(mine, filmSlug) == "" {
-		t.Errorf("Mine column filtered by film lacks /e/%s\nsection: %s", filmSlug, snippet(mine))
+	// Filtered: the stream narrows to the tag like Upcoming does.
+	r = alice.get("/?tag=film")
+	if rowFor(r.Body, filmSlug) == "" {
+		t.Errorf("home stream filtered by film lacks /e/%s\nbody: %s", filmSlug, snippet(r.Body))
 	}
-	if rowFor(mine, concertSlug) != "" {
-		t.Errorf("Mine column filtered by film still lists the concert /e/%s\nsection: %s", concertSlug, snippet(mine))
+	if rowFor(r.Body, concertSlug) != "" {
+		t.Errorf("home stream filtered by film still lists the concert /e/%s\nbody: %s", concertSlug, snippet(r.Body))
 	}
-	// A tag with nothing followed keeps the column and names the tag, rather
-	// than deleting half the page mid-session (founder, 2026-09-06).
-	r := alice.get("/?tag=exhibition")
+	// A tag with nothing followed keeps the card and names the tag, rather
+	// than deleting the stream mid-session (founder, 2026-09-06).
+	r = alice.get("/?tag=exhibition")
 	assertStatus(t, r, 200)
-	assertContains(t, r, `<section class="mine">`)
-	assertContains(t, r, "Nothing of yours tagged exhibition.")
-	if m := section(r.Body, "mine"); rowFor(m, concertSlug) != "" || rowFor(m, filmSlug) != "" {
-		t.Errorf("My feed filtered by exhibition still lists rows\nsection: %s", snippet(m))
+	cards := daycards(r.Body)
+	if len(cards) != 1 {
+		t.Fatalf("home stream filtered by exhibition: %d date cards, want exactly 1\nbody: %s", len(cards), snippet(r.Body))
+	}
+	if !strings.Contains(cards[0], "Nothing of yours tagged exhibition.") {
+		t.Errorf("empty tag card lacks the tag copy\ncard: %s", snippet(cards[0]))
 	}
 }
 
-// spec: Home, MyEvents, Event.is_upcoming, FollowEvent
-func TestHome_MineColumn_EmptyWhenOnlyPastFollowed(t *testing.T) {
+// spec: Home, HomeDateStream, MyEvents, Event.is_upcoming, FollowEvent
+func TestHome_Stream_EmptyWhenOnlyPastFollowed(t *testing.T) {
+	s := startServer(t)
+	alice := openLink(t, s, addPoster(t, s, "Past Poster", "").Link)
 	past := validEvent(t, yesterday())
 	past.Title = uniqTitle(t, "Gone By")
-	slug := createEvent(t, asPoster(t, poster1), past)
-	alice := newUser(t)
+	slug := createEvent(t, alice, past)
 	assertRedirect(t, setEventFollow(alice, slug, "follow", "/mine"), "/mine")
 
 	r := alice.get("/mine")
 	assertStatus(t, r, 200)
 	assertBefore(t, r, "Past", past.Title)
 
-	// The column renders and stays empty: My feed is upcoming only, and the
-	// past event is one link away behind "All of my feed →".
+	// The stream renders and stays empty: home is upcoming only, and the
+	// past event is one link away behind "My feed →".
 	r = alice.get("/")
 	assertStatus(t, r, 200)
-	assertContains(t, r, headingMine)
-	assertContains(t, r, mineEmptyUser)
-	assertContains(t, r, linkAllMine)
+	cards := daycards(r.Body)
+	if len(cards) != 1 {
+		t.Fatalf("past-only follow: %d date cards, want exactly 1\nbody: %s", len(cards), snippet(r.Body))
+	}
+	if !strings.Contains(cards[0], mineEmptyUser) {
+		t.Errorf("empty card lacks %q\ncard: %s", mineEmptyUser, snippet(cards[0]))
+	}
+	assertContains(t, r, `<a href="/mine">`+linkMine+`</a>`)
 	assertNotContains(t, r, past.Title)
-	assertContains(t, r, headingUpcoming)
+}
+
+// spec: Home, HomeDateStream, FollowEvent, Visitor
+func TestHome_DateCardStream(t *testing.T) {
+	// With nothing in the store the stream still renders: one card for today
+	// carrying the signed-out explanation of Follow.
+	s := startServer(t)
+	v := newClient(t, s)
+	r := v.get("/")
+	assertStatus(t, r, 200)
+	cards := daycards(r.Body)
+	if len(cards) != 1 {
+		t.Fatalf("empty store: %d date cards, want exactly 1\nbody: %s", len(cards), snippet(r.Body))
+	}
+	if !strings.Contains(cards[0], mineEmptyAnon) {
+		t.Errorf("empty store: the card lacks the Follow explanation\ncard: %s", snippet(cards[0]))
+	}
+
+	// With events, a followed row marks only its own card: the day header
+	// states how many of that day's rows the visitor follows, and a day with
+	// no follow says nothing.
+	alice := openLink(t, s, addPoster(t, s, "Stream Poster", "").Link)
+	a := validEvent(t, tomorrow())
+	a.Title = uniqTitle(t, "Stream A")
+	aSlug := createEvent(t, alice, a)
+	b := validEvent(t, daysFromNow(2))
+	b.Title = uniqTitle(t, "Stream B")
+	createEvent(t, alice, b)
+	c := validEvent(t, daysFromNow(2))
+	c.Title = uniqTitle(t, "Stream C")
+	createEvent(t, alice, c)
+
+	assertRedirect(t, setEventFollow(alice, aSlug, "follow", "/"), "/")
+	r = alice.get("/")
+	assertStatus(t, r, 200)
+	cards = daycards(r.Body)
+	if len(cards) != 2 {
+		t.Fatalf("two days: %d date cards, want exactly 2\nbody: %s", len(cards), snippet(r.Body))
+	}
+	first, second := cards[0], cards[1]
+	if !strings.Contains(first, a.Title) {
+		t.Fatalf("first card lacks the followed event %q\ncard: %s", a.Title, snippet(first))
+	}
+	if !strings.Contains(first, "1 of 1 yours") {
+		t.Errorf("followed day card header lacks \"1 of 1 yours\"\ncard: %s", snippet(first))
+	}
+	if strings.Contains(second, "yours") {
+		t.Errorf("unfollowed day card claims a follow count\ncard: %s", snippet(second))
+	}
 }
 
 // spec: UpcomingAll, Visitor

@@ -39,17 +39,20 @@ type EventRow struct {
 	Back        string // current path incl. query; "" for past rows (no toggle)
 }
 
-// DayGroup is the rows of one Athens day.
+// DayGroup is the rows of one Athens day. Followed counts the rendered rows
+// the viewer follows (zero says nothing); Morph marks the page's primary list,
+// so its titles carry a view-transition-name.
 type DayGroup struct {
-	Date   time.Time
-	Label  string // Today / Tomorrow / ""
-	Events []EventRow
+	Date     time.Time
+	Label    string // Today / Tomorrow / ""
+	Events   []EventRow
+	Followed int
+	Morph    bool
 }
 
 // DayList is what the "daylist" partial renders.
 type DayList struct {
-	Days  []DayGroup
-	Morph bool // primary list of the page: titles carry a view-transition-name
+	Days []DayGroup
 }
 
 // Filter is one plain-text link of the filter row.
@@ -67,15 +70,13 @@ type feedPage struct {
 	Empty   string
 }
 
-// homePage renders /: My feed and Upcoming side by side.
+// homePage renders /: one chronological stream of date cards.
 type homePage struct {
 	Base
-	Filters   []Filter
-	Mine      DayList // empty without a session or without upcoming followed events
-	Upcoming  DayList
-	Empty     string
-	MineEmpty string // what the My feed column says when it has no rows
-	AllHref   string // /upcoming, with the tag filter when set
+	Filters []Filter
+	List    DayList // the stream; one empty card when nothing is upcoming
+	Empty   string  // body of the empty card when the stream has no events
+	AllHref string  // /upcoming, with the tag filter when set
 }
 
 func row(e store.Event) EventRow {
@@ -106,9 +107,15 @@ func toggleRows(events []store.Event, back string) []EventRow {
 
 // morph marks a list as the page's primary one, so its titles carry a
 // view-transition-name and travel to the event heading on navigation.
-func (s *Server) morph(l DayList) DayList { l.Morph = true; return l }
+func (s *Server) morph(l DayList) DayList {
+	for i := range l.Days {
+		l.Days[i].Morph = true
+	}
+	return l
+}
 
-// groupByDay splits chronologically sorted rows into Athens days.
+// groupByDay splits chronologically sorted rows into Athens days, counting
+// the viewer's follows per day for the card header.
 func (s *Server) groupByDay(rows []EventRow) DayList {
 	var list DayList
 	now := time.Now()
@@ -117,7 +124,11 @@ func (s *Server) groupByDay(rows []EventRow) DayList {
 		if n := len(list.Days); n == 0 || !list.Days[n-1].Date.Equal(d) {
 			list.Days = append(list.Days, DayGroup{Date: d, Label: s.dayLabel(d, now)})
 		}
-		list.Days[len(list.Days)-1].Events = append(list.Days[len(list.Days)-1].Events, r)
+		day := &list.Days[len(list.Days)-1]
+		day.Events = append(day.Events, r)
+		if r.Following {
+			day.Followed++
+		}
 	}
 	return list
 }
@@ -187,8 +198,10 @@ func mineEmpty(signedIn bool, tag string) string {
 	}
 }
 
-// home is the front page: the visitor's next followed events next to the
-// next homeListSize upcoming events. Both columns always render.
+// home is the front page: one chronological stream of date cards, one per
+// Athens day, each headed by the day and how many of its rows the visitor
+// follows. With no upcoming events the stream still renders one empty card
+// for today, so the page never collapses to a bare sentence.
 func (s *Server) home(w http.ResponseWriter, r *http.Request) error {
 	acct := accountFrom(r)
 	tag, empty, err := s.tagFilter(r)
@@ -211,19 +224,14 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		page.JSONLD = s.siteJSONLD()
 	}
-	page.Upcoming = s.morph(s.groupByDay(toggleRows(events, back)))
-	if acct != nil {
-		followed, err := s.store.FollowedEvents(r.Context(), acct.ID, tag)
-		if err != nil {
-			return err
-		}
-		mine, _ := s.splitPast(followed)
-		if len(mine) > homeListSize {
-			mine = mine[:homeListSize]
-		}
-		page.Mine = s.groupByDay(toggleRows(mine, back))
+	page.List = s.morph(s.groupByDay(toggleRows(events, back)))
+	if len(page.List.Days) == 0 {
+		today := s.midnight(time.Now())
+		// Signed out, the empty card is the only place Follow is explained;
+		// signed in, it names the tag when one is set.
+		page.Empty = mineEmpty(acct != nil, tag)
+		page.List.Days = []DayGroup{{Date: today, Label: s.dayLabel(today, time.Now())}}
 	}
-	page.MineEmpty = mineEmpty(acct != nil, tag)
 	return s.render(w, r, http.StatusOK, "home", page)
 }
 

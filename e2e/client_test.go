@@ -402,7 +402,6 @@ var (
 	listItem   = regexp.MustCompile(`(?s)<li\b[^>]*>.*?</li>`)
 	eventsList = regexp.MustCompile(`(?s)<ul class="events">.*?</ul>`)
 	rowSlug    = regexp.MustCompile(`href="/e/([a-z0-9-]+)"`)
-	sectionTag = regexp.MustCompile(`(?s)<section class="(mine|upcoming)">.*?</section>`)
 )
 
 // eventRows returns every <li>…</li> inside a <ul class="events"> list: the
@@ -442,12 +441,3 @@ func slugOf(row string) string {
 	return ""
 }
 
-// section returns the home page's <section class="name">…</section>, or "".
-func section(body, name string) string {
-	for _, s := range sectionTag.FindAllString(body, -1) {
-		if strings.HasPrefix(s, `<section class="`+name+`">`) {
-			return s
-		}
-	}
-	return ""
-}
