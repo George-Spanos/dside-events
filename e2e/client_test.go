@@ -440,4 +440,3 @@ func slugOf(row string) string {
 	}
 	return ""
 }
-
