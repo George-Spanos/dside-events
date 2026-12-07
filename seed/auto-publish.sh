@@ -116,7 +116,7 @@ for tsv in sorted((repo / "seed").glob("*.tsv")):
         if line.startswith("#") or not line.strip():
             continue
         col = line.split("\t")
-        for idx in (7, 9, 11):  # url1, url2, url3 (0-based)
+        for idx in (8, 10, 12):  # url1, url2, url3 (0-based)
             if len(col) > idx and col[idx].strip().startswith("http"):
                 print(col[idx].strip())
 PY
