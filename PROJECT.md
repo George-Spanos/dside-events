@@ -18,7 +18,7 @@ Most individuals just want to discover events that might interest them.
 - Events have tags. Tags are a specific defined list.
 - Users - Attendees - anonymous accounts. The first Follow of an event creates the account in a cookie; no sign-up, no email, no personal data. A secret link on the account page carries it to another device. Lose the cookie and the link, lose the list.
 - Simple UI - essentially our app is 
-  - a home page: the next 10 upcoming events as one list of date cards, one card per day, each card showing how many of that day's events you follow.
+  - a home page: the events of the next five Athens days as one list of date cards, one card per day, each card showing how many of that day's events you follow.
   - a full list of upcoming events.
   - a list/calendar of events you follow.
   - an event details view.
@@ -36,7 +36,7 @@ Most individuals just want to discover events that might interest them.
 ### Design direction (founder, firm)
 - As simple and non-obstructive as possible. **Old internet feel.**
 - Designed for mobile-first, responsive design. 
-- The UI is essentially two lists on one screen: what's coming (the next 10) and what you follow.
+- The UI is essentially two lists: what's coming (the next five days) and what you follow.
   Click an event → its info page. THAT'S IT.
 - Minimal CSS: system font stack, underlined text links, no cards/shadows/hero. Motion only as a
   response to an action or a move between pages, 200 ms at most, none on load, off under reduced motion.

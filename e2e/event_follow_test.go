@@ -392,8 +392,9 @@ func TestRows_FollowToggleOnEveryList(t *testing.T) {
 	slug := createEvent(t, asPoster(t, poster2), f)
 	alice := newUser(t)
 
-	// Full lists carry alice's row; the home page shows only the next ten,
-	// so there the check is "every row is a toggle", whatever the rows are.
+	// Full lists carry alice's row; the home page shows only the five-day
+	// window, so there the check is "every row is a toggle", whatever the
+	// rows are.
 	fullLists := []string{"/upcoming", "/upcoming?tag=exhibition", "/p/" + poster2.Slug}
 	pages := append([]string{"/", "/?tag=exhibition"}, fullLists...)
 

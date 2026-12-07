@@ -28,11 +28,11 @@ with each other.
 Because the shared server accumulates events, "the list shows my event" is
 asserted on `/upcoming` (all upcoming events) or `/upcoming?tag=x` through
 `assertListed(t, c, path, title)` /
-`assertNotListed`, never on `/`: the home page shows only the next ten, so a
-title created by a test may legitimately be beyond the tenth. Home-page tests
-(`home_test.go`) instead post events about a thousand days out, so they are
-last by date whatever else exists, and check row counts inside the
-`<section class="upcoming">` column.
+`assertNotListed`, never on `/`: the home page covers only the next five
+Athens days, so a title created by a test may legitimately be outside that
+window. Home-page tests (`home_test.go`) either start an isolated server or
+post events inside the window and count rows inside the
+`<section class="daycard">` cards.
 
 ## How the harness talks to the binary
 
@@ -61,7 +61,7 @@ Both CLI commands work while the server runs (WAL + busy_timeout). Keys are
 
 | Method | Path | Who | Result |
 |---|---|---|---|
-| GET | `/`, `/?tag={tag}` | anyone | home: `<body class="wide">`, filters row (unknown tag → 404), then one date-card stream: `<section class="daycard">` per Athens day, chronological, at most 10 rows total, each card's `<h3 class="day">` heading gaining `<small class="yours">N of M yours</small>` when the visitor follows N of that day's M rows (nothing at zero); hidden events left out; with no upcoming events exactly one empty card for today — anon "Follow an event and it starts a list on this device. No sign-up, no email.", session "No upcoming events yet. Check back soon.", under a filter "No upcoming events tagged {tag} yet. Check back soon."; then `<a href="/upcoming{?tag=…}">All upcoming events →</a>` and, with an account, `<a href="/mine">My feed →</a>`; the 10 is hardcoded, no paging |
+| GET | `/`, `/?tag={tag}` | anyone | home: `<body class="wide">`, filters row (unknown tag → 404), then one date-card stream covering today and the next four Athens days: `<section class="daycard">` per Athens day with events, chronological, each card's `<h3 class="day">` heading gaining `<small class="yours">N of M yours</small>` when the visitor follows N of that day's M rows (nothing at zero); hidden events left out; with nothing in the window exactly one empty card for today — anon "Follow an event and it starts a list on this device. No sign-up, no email.", session "No events in the next five days. Check back soon.", under a filter "No {tag} events in the next five days. Check back soon."; then `<a href="/upcoming{?tag=…}">All upcoming events →</a>` and, with an account, `<a href="/mine">My feed →</a>`; the five days are hardcoded, no paging |
 | GET | `/upcoming`, `/upcoming?tag={tag}` | anyone | 200, h1 "Upcoming", `<title>Upcoming · dside events</title>`; ALL upcoming events grouped by day, one column, same filters row; unknown tag → 404; with a session leaves out `hidden` events |
 | GET | `/mine` | anyone | 200; Upcoming (asc), Past (desc), Hidden ("Events you hid. They stay out of Upcoming.", each row with a "Show again" `state=clear` button); a followed or hidden repeating event lists every one of its dates; no session / nothing followed or hidden → h1 "My feed" + "Nothing here yet. Follow an event and it shows up here." |
 | GET | `/e/{slug}` | anyone | event page, identical for anon and user: Follow / Hide buttons + counter; the pressed one reads `Following` / `Hidden` with `aria-pressed="true"` (`data-on`/`data-off`, the check mark is CSS), a hidden event adds "Hidden from Upcoming."; a date of a repeating event adds `<small class="series">One of N dates</small>` to the details and `<small>Follow or hide applies to all N dates.</small>` after the counter (N ≥ 2, the dates still posted); owner: Edit link + Delete form; past: "This event has passed.", no buttons; no login link |
@@ -144,8 +144,8 @@ func TestOpenSecretLink_SameListOnAnotherDevice(t *testing.T) {
 
 The weed phase greps these against `^rule|^surface|^invariant` in the spec to
 find uncovered obligations. Home-page assertions cite `Home` (and its
-guarantees as `Home.TenAtMost`, `Home.DateCards`, the config as
-`home_list_size`); `/upcoming` assertions cite
+guarantees as `Home.FiveDays`, `Home.DateCards`, the config as
+`home_days`); `/upcoming` assertions cite
 `UpcomingAll`, which replaced the former `Feed` surface.
 
 ## Not black-box testable

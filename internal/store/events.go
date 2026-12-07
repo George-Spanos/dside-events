@@ -119,6 +119,7 @@ func (s *Store) EventBySlug(ctx context.Context, slug string, viewerID int64) (*
 // FeedOpts filters the public feed.
 type FeedOpts struct {
 	From     time.Time // include events starting at or after this instant
+	Until    time.Time // exclude events starting at or after this instant; zero means no upper bound
 	Tag      string    // optional tag filter
 	ViewerID int64     // 0 for anonymous; leaves out the viewer's hidden events
 	Limit    int       // at most this many rows; 0 means all
@@ -126,9 +127,15 @@ type FeedOpts struct {
 
 // Feed lists upcoming events in chronological order.
 func (s *Store) Feed(ctx context.Context, o FeedOpts) ([]Event, error) {
-	where := `WHERE e.starts_at >= ?
+	where := `WHERE e.starts_at >= ?`
+	args := []any{o.ViewerID, o.From.Unix()}
+	if !o.Until.IsZero() {
+		where += ` AND e.starts_at < ?`
+		args = append(args, o.Until.Unix())
+	}
+	where += `
   AND NOT EXISTS (SELECT 1 FROM follows_events f WHERE f.event_id = e.id AND f.account_id = ? AND f.state = 'hidden')`
-	args := []any{o.ViewerID, o.From.Unix(), o.ViewerID}
+	args = append(args, o.ViewerID)
 	if o.Tag != "" {
 		where += " AND EXISTS (SELECT 1 FROM event_tags t WHERE t.event_id = e.id AND t.tag = ?)"
 		args = append(args, o.Tag)

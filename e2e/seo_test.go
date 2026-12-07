@@ -252,8 +252,8 @@ func TestTagPages_AreLandingPagesForTheirQuery(t *testing.T) {
 		t.Errorf("tag page description is %v, want it to mention Athens", m)
 	}
 
-	// Home with the same tag shows the first ten of that list, so it hands
-	// its claim over rather than competing.
+	// Home with the same tag shows only the five-day window of that list, so
+	// it hands its claim over rather than competing.
 	r = v.get("/?tag=concert")
 	assertStatus(t, r, 200)
 	if got, want := canonicalOf(t, r), v.abs("/upcoming?tag=concert"); got != want {

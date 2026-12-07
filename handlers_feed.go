@@ -8,7 +8,9 @@ import (
 	"dside.studio/events/internal/store"
 )
 
-const homeListSize = 10 // founder decision, deliberately not configurable
+// homeDays is how many Athens days the home stream covers, today included.
+// Founder decision, deliberately not configurable.
+const homeDays = 5
 
 // FollowView drives the "eventfollow" partial on the event page (both
 // buttons + counter).
@@ -184,10 +186,11 @@ func (s *Server) tagFilter(r *http.Request) (tag, empty string, err error) {
 	return tag, "No upcoming events tagged " + tag + " yet. Check back soon.", nil
 }
 
-// home is the front page: one chronological stream of date cards, one per
-// Athens day, each headed by the day and how many of its rows the visitor
-// follows. With no upcoming events the stream still renders one empty card
-// for today, so the page never collapses to a bare sentence.
+// home is the front page: one chronological stream of date cards covering
+// the next homeDays Athens days (today included), one per day with events,
+// each headed by the day and how many of its rows the visitor follows. With
+// nothing in the window the stream still renders one empty card for today,
+// so the page never collapses to a bare sentence.
 func (s *Server) home(w http.ResponseWriter, r *http.Request) error {
 	acct := accountFrom(r)
 	tag, empty, err := s.tagFilter(r)
@@ -195,13 +198,14 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	back := r.URL.RequestURI()
-	events, err := s.store.Feed(r.Context(), store.FeedOpts{From: s.midnight(time.Now()), Tag: tag,
-		ViewerID: viewerID(acct), Limit: homeListSize})
+	from := s.midnight(time.Now())
+	events, err := s.store.Feed(r.Context(), store.FeedOpts{From: from, Until: from.AddDate(0, 0, homeDays), Tag: tag,
+		ViewerID: viewerID(acct)})
 	if err != nil {
 		return err
 	}
-	// Home with a tag is the full tag list cut to ten, so it hands its claim
-	// to that list rather than competing with it.
+	// Home with a tag is the full tag list narrowed to the home window, so it
+	// hands its claim to that list rather than competing with it.
 	page := homePage{Base: s.seo(s.base(r), "Events in Athens", siteDesc, "/"), Filters: s.filters("/", tag),
 		Empty: empty, AllHref: "/upcoming"}
 	if tag != "" {
@@ -212,15 +216,17 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) error {
 	}
 	page.List = s.morph(s.groupByDay(toggleRows(events, back)))
 	if len(page.List.Days) == 0 {
-		today := s.midnight(time.Now())
 		// The empty card is a signed-out visitor's only explanation of what
-		// Follow costs; signed in, the tag-aware copy from tagFilter states
-		// the fact and the next step.
-		page.Empty = empty
+		// Follow costs; signed in, it states that the window, not the whole
+		// calendar, is empty, and the footer link leads to everything else.
+		page.Empty = "No events in the next five days. Check back soon."
+		if tag != "" {
+			page.Empty = "No " + tag + " events in the next five days. Check back soon."
+		}
 		if acct == nil {
 			page.Empty = "Follow an event and it starts a list on this device. No sign-up, no email."
 		}
-		page.List.Days = []DayGroup{{Date: today, Label: s.dayLabel(today, time.Now())}}
+		page.List.Days = []DayGroup{{Date: from, Label: s.dayLabel(from, time.Now())}}
 	}
 	return s.render(w, r, http.StatusOK, "home", page)
 }

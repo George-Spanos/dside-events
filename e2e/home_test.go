@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	// homeListSize mirrors the server constant: a founder decision,
-	// deliberately not configurable, so the number is hardcoded here too.
-	homeListSize = 10
+	// homeDays mirrors the server constant: a founder decision, deliberately
+	// not configurable, so the number is hardcoded here too. The window is
+	// today plus the next four Athens days.
+	homeDays = 5
 
 	linkAllUpcoming = "All upcoming events →"
 	// The signed-in footer link that keeps /mine reachable now that the Mine
@@ -20,9 +21,10 @@ const (
 	// What the empty date card says instead of rows: the stream never
 	// collapses, so its empty copy is a spec obligation. Anon gets the Follow
 	// explanation (the only place it is stated); a signed-in visitor gets the
-	// plain fact — events exist or they do not, My feed is not consulted.
+	// plain fact about the five-day window — events may still exist on
+	// /upcoming, one link below.
 	mineEmptyAnon = "Follow an event and it starts a list on this device. No sign-up, no email."
-	emptyUpcoming = "No upcoming events yet. Check back soon."
+	emptyUpcoming = "No events in the next five days. Check back soon."
 )
 
 // farEvents creates n events by p on consecutive days about a thousand days
@@ -50,39 +52,43 @@ var daycard = regexp.MustCompile(`(?s)<section class="daycard">.*?</section>`)
 // daycards returns the home page's date cards in order.
 func daycards(body string) []string { return daycard.FindAllString(body, -1) }
 
-// spec: Home, Home.TenAtMost, UpcomingAll, home_list_size, Visitor
-func TestHome_Stream_TenAtMost_LinksToAll(t *testing.T) {
-	p := asPoster(t, poster1)
-	far := farEvents(t, p, 12, "film")
-	v := anon(t)
+// spec: Home, Home.FiveDays, UpcomingAll, home_days, Visitor
+func TestHome_Stream_FiveDays_LinksToAll(t *testing.T) {
+	// The window is today plus the next four Athens days, so day five is the
+	// first day outside it. An isolated server keeps the count independent of
+	// events other tests have posted.
+	s := startServer(t)
+	p := openLink(t, s, addPoster(t, s, "Window Poster", "").Link)
+	inside := make([]eventForm, 0, homeDays-1)
+	for i := 1; i < homeDays; i++ {
+		f := validEvent(t, daysFromNow(i))
+		f.Title = uniqTitle(t, fmt.Sprintf("Window %02d", i))
+		f.Tags = []string{"film"}
+		createEvent(t, p, f)
+		inside = append(inside, f)
+	}
+	outside := validEvent(t, daysFromNow(homeDays))
+	outside.Title = uniqTitle(t, "Outside Window")
+	outside.Tags = []string{"film"}
+	createEvent(t, p, outside)
 
+	v := newClient(t, s)
 	r := v.get("/")
 	assertStatus(t, r, 200)
-	// The cap applies to the whole stream, not per day: twelve upcoming
-	// events exist, so exactly ten rows render. The footer link is not a row
-	// (it points at /upcoming, never /e/), so eventLinks counts only rows.
-	if n := eventLinks(r.Body); n != homeListSize {
-		t.Errorf("home stream lists %d events, want exactly %d\nbody: %s", n, homeListSize, snippet(r.Body))
+	if cards := daycards(r.Body); len(cards) != len(inside) {
+		t.Errorf("home window: %d date cards, want %d\nbody: %s", len(cards), len(inside), snippet(r.Body))
 	}
+	// The window is a date bound, not an event cap: every event inside it
+	// renders.
+	if n := eventLinks(r.Body); n != len(inside) {
+		t.Errorf("home window lists %d events, want exactly %d\nbody: %s", n, len(inside), snippet(r.Body))
+	}
+	for _, f := range inside {
+		assertContains(t, r, f.Title)
+	}
+	assertNotContains(t, r, outside.Title)
 	if !strings.Contains(r.Body, `<a href="/upcoming">`+linkAllUpcoming+`</a>`) {
 		t.Errorf("home lacks the footer link <a href=\"/upcoming\">%s</a>\nbody: %s", linkAllUpcoming, snippet(r.Body))
-	}
-	// The two latest of the twelve are beyond the tenth whatever else exists.
-	for _, f := range far[homeListSize:] {
-		assertNotContains(t, r, f.Title)
-	}
-
-	// Filtered by tag: same cap, and the footer link keeps the filter.
-	r = v.get("/?tag=film")
-	assertStatus(t, r, 200)
-	if n := eventLinks(r.Body); n != homeListSize {
-		t.Errorf("home stream (tag=film) lists %d events, want exactly %d", n, homeListSize)
-	}
-	if !strings.Contains(r.Body, `<a href="/upcoming?tag=film">`+linkAllUpcoming+`</a>`) {
-		t.Errorf("filtered home lacks <a href=\"/upcoming?tag=film\">%s</a>\nbody: %s", linkAllUpcoming, snippet(r.Body))
-	}
-	for _, f := range far[homeListSize:] {
-		assertNotContains(t, r, f.Title)
 	}
 	// No paging: one link to the full list, nothing else.
 	if strings.Count(r.Body, linkAllUpcoming) != 1 {
@@ -91,10 +97,36 @@ func TestHome_Stream_TenAtMost_LinksToAll(t *testing.T) {
 	for _, frag := range []string{"?page=", "?offset=", ">Next<", ">Previous<", ">More<"} {
 		assertNotContains(t, r, frag)
 	}
+
+	// Filtered by tag: the same window, and the footer link keeps the filter.
+	r = v.get("/?tag=film")
+	assertStatus(t, r, 200)
+	if n := eventLinks(r.Body); n != len(inside) {
+		t.Errorf("home stream (tag=film) lists %d events, want exactly %d", n, len(inside))
+	}
+	for _, f := range inside {
+		assertContains(t, r, f.Title)
+	}
+	assertNotContains(t, r, outside.Title)
+	if !strings.Contains(r.Body, `<a href="/upcoming?tag=film">`+linkAllUpcoming+`</a>`) {
+		t.Errorf("filtered home lacks <a href=\"/upcoming?tag=film\">%s</a>", linkAllUpcoming)
+	}
+
+	// A tag with nothing inside the window keeps the card and says the window
+	// is empty, not that the calendar is.
+	r = p.get("/?tag=theater")
+	assertStatus(t, r, 200)
+	cards := daycards(r.Body)
+	if len(cards) != 1 {
+		t.Fatalf("home stream filtered by empty tag: %d date cards, want exactly 1\nbody: %s", len(cards), snippet(r.Body))
+	}
+	if !strings.Contains(cards[0], "No theater events in the next five days. Check back soon.") {
+		t.Errorf("empty tag card lacks the window copy\ncard: %s", snippet(cards[0]))
+	}
 }
 
-// spec: UpcomingAll, Home, Home.TenAtMost, Event.is_upcoming
-func TestUpcoming_ListsBeyondTheTenth(t *testing.T) {
+// spec: UpcomingAll, Home, Home.FiveDays, Event.is_upcoming
+func TestUpcoming_ListsBeyondTheHomeWindow(t *testing.T) {
 	p := asPoster(t, poster1)
 	far := farEvents(t, p, 12, "exhibition")
 	v := anon(t)
@@ -103,26 +135,23 @@ func TestUpcoming_ListsBeyondTheTenth(t *testing.T) {
 	assertStatus(t, home, 200)
 	all := v.get("/upcoming")
 	assertStatus(t, all, 200)
-	for i, f := range far {
+	for _, f := range far {
 		assertContains(t, all, f.Title)
-		if i >= homeListSize {
-			assertNotContains(t, home, f.Title)
-		}
+		assertNotContains(t, home, f.Title)
 	}
 	assertBefore(t, all, far[0].Title, far[len(far)-1].Title)
-	if n := eventLinks(all.Body); n <= homeListSize {
-		t.Errorf("/upcoming lists %d events, want more than %d", n, homeListSize)
+	if n := eventLinks(all.Body); n < len(far) {
+		t.Errorf("/upcoming lists %d events, want at least the %d outside the home window", n, len(far))
 	}
+	assertContains(t, home, `<a href="/upcoming">`+linkAllUpcoming+`</a>`)
 
 	homeTag := v.get("/?tag=exhibition")
 	assertStatus(t, homeTag, 200)
 	allTag := v.get("/upcoming?tag=exhibition")
 	assertStatus(t, allTag, 200)
-	for i, f := range far {
+	for _, f := range far {
 		assertContains(t, allTag, f.Title)
-		if i >= homeListSize {
-			assertNotContains(t, homeTag, f.Title)
-		}
+		assertNotContains(t, homeTag, f.Title)
 	}
 	// The full list is one column: no Mine section, no home footer link.
 	assertNotContains(t, all, `<section class="mine">`)
@@ -237,7 +266,7 @@ func TestRow_MetaLineOrder(t *testing.T) {
 	alice := newUser(t)
 	assertRedirect(t, setEventFollow(alice, slug, "follow", "/upcoming"), "/upcoming")
 
-	// /upcoming renders the same row partial with no ten-event cap, so the
+	// /upcoming renders the same row partial with no home window, so the
 	// row is always present however many events the suite has posted.
 	row := rowFor(alice.get("/upcoming").Body, slug)
 	if row == "" {
@@ -343,7 +372,7 @@ func TestHome_Stream_FollowsTagFilter(t *testing.T) {
 	if len(cards) != 1 {
 		t.Fatalf("home stream filtered by exhibition: %d date cards, want exactly 1\nbody: %s", len(cards), snippet(r.Body))
 	}
-	if !strings.Contains(cards[0], "No upcoming events tagged exhibition yet. Check back soon.") {
+	if !strings.Contains(cards[0], "No exhibition events in the next five days. Check back soon.") {
 		t.Errorf("empty tag card lacks the tag copy\ncard: %s", snippet(cards[0]))
 	}
 }

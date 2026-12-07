@@ -61,7 +61,7 @@ func TestUpcoming_TagFilter(t *testing.T) {
 	assertContains(t, r, co.Title)
 	assertNotContains(t, r, th.Title)
 
-	// The home page filters the same way (only the next ten, so no
+	// The home page filters the same way (only the next five days, so no
 	// "contains my title" here) and offers every tag.
 	assertStatus(t, v.get("/?tag=theater"), 200)
 	assertNotContains(t, v.get("/?tag=theater"), co.Title)

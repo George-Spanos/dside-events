@@ -45,7 +45,7 @@ Attendee accounts travel the same way. The account page shows a secret link (`/k
 - **Text only.** No images, no video, anywhere in the product. An event is a title, a date and time, a venue, an optional price, one to four tags, up to three outbound links, and a plain-text description. This is a permanent product constraint, not a stage.
 - **Fixed tag list:** `concert`, `theater`, `film`, `exhibition`. Not user-extensible. An unknown tag in a URL is a 404, not an empty list.
 - **One post per event.** Editing is allowed; reposting is not. The slug and therefore the URL are immutable after publishing.
-- **The home page shows the next 10 upcoming events** beside the visitor's followed events. Ten is a founder decision and deliberately not a setting. There is no pagination anywhere — the full list is one link away.
+- **The home page shows the events of the next five Athens days** as one chronological stream of date cards. Five days is a founder decision and deliberately not a setting. There is no pagination anywhere — the full list is one link away.
 - **Follow is public** (an event shows how many follow it); **hide is private** (nobody else can tell, including the curator).
 - **Following, hiding and clearing act on a whole repeating series**, not one date. A repeating post is many ordinary events sharing a series id.
 - **No metrics, no analytics, no notifications, no email.** People open the app to see what changed.

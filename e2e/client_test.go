@@ -376,9 +376,9 @@ func containsFold(body, want string) bool {
 
 // assertListed wants the event titled title on the list page at path: an
 // upcoming list such as /upcoming or /upcoming?tag=x. "/" is not
-// a list page for this purpose: it shows only the next ten events and the
-// shared server accumulates events across tests, so a title created here
-// may legitimately be beyond the tenth.
+// a list page for this purpose: it shows only the next five Athens days and
+// the shared server accumulates events across tests, so a title created here
+// may legitimately be outside that window.
 func assertListed(t testing.TB, c *client, path, title string) {
 	t.Helper()
 	r := c.get(path)

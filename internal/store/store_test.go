@@ -88,6 +88,13 @@ func TestEventsAndFollows(t *testing.T) {
 	if len(feed) != 2 {
 		t.Fatalf("anon tag feed len = %d", len(feed))
 	}
+	// Until is exclusive, so the day window's end boundary is not included.
+	if feed, _ = s.Feed(ctx, FeedOpts{From: time.Now(), Until: start, ViewerID: 0}); len(feed) != 0 {
+		t.Fatalf("feed until start len = %d, want 0", len(feed))
+	}
+	if feed, _ = s.Feed(ctx, FeedOpts{From: time.Now(), Until: start.Add(time.Second), ViewerID: 0}); len(feed) != 2 {
+		t.Fatalf("feed until start+1s len = %d, want 2", len(feed))
+	}
 	mine, _ := s.FollowedEvents(ctx, u1.ID, "")
 	hidden, _ := s.HiddenEvents(ctx, u2.ID)
 	if len(mine) != 1 || len(hidden) != 1 {

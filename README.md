@@ -23,7 +23,7 @@ logs to stderr.
 
 | Path | What it shows |
 |---|---|
-| `/`, `/?tag=x` | home: "My feed" (the events you follow) next to the next 10 upcoming events (a fixed founder decision, not a setting), side by side; "All upcoming events →" leads to the full list |
+| `/`, `/?tag=x` | home: the events of the next five Athens days as one chronological stream of date cards (a fixed founder decision, not a setting); "All upcoming events →" leads to the full list |
 | `/upcoming`, `/upcoming?tag=x` | all upcoming events, day-grouped |
 | `/mine` | My feed: your Upcoming, Past and Hidden events |
 | `/e/{slug}` | one event; Follow / Hide, and how many follow it |
@@ -33,8 +33,9 @@ logs to stderr.
 | `/robots.txt` | crawl rules; everything but `/k/` is open, and it names the sitemap |
 | `/sitemap.xml` | the canonical URLs: both lists, one page per tag, per curator and per event |
 
-Both home columns always render; with no rows, My feed says why it is empty,
-which is also where a visitor without a session is told what Follow costs.
+The home stream always renders; with nothing in the five-day window it shows
+one card for today carrying the empty-state copy, which is also where a
+visitor without a session is told what Follow costs.
 
 Every upcoming row, on every page, carries the Follow toggle
 (`POST /e/{slug}/follow` with `state=follow|hide|clear`); a pressed one reads

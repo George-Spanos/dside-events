@@ -82,7 +82,7 @@ func hidden(b Base, pageTitle string) Base {
 }
 
 // tagPath is the canonical path of a tag view: always the full list, never
-// the home page's first ten. Home with a tag shows a truncated version of
+// the home page's five-day window. Home with a tag shows a truncated view of
 // the same thing, so it points here.
 func tagPath(base, tag string) string {
 	if tag == "" {

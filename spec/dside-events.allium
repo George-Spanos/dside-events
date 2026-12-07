@@ -141,7 +141,7 @@ config {
     max_future_start: Duration = 3.years    -- how far in the future an event may start
     max_link_url_length: Integer = 500
     max_link_label_length: Integer = 80
-    home_list_size: Integer = 10            -- founder decision, deliberately not a setting: rows per home column
+    home_days: Duration = 5.days            -- founder decision, deliberately not a setting: Athens days the home stream covers, today included
     max_series_occurrences: Integer = 200   -- dates one repeating post may create; a season of 4 nights a week for 8 months is about 140
 }
 
@@ -565,12 +565,13 @@ surface Home {
     -- Upcoming events minus the ones this account hid; without an account
     -- nothing is hidden.
     let visible = upcoming where not follows.any(f => f.account = account and f.state = hidden)
-    -- The next config.home_list_size of them, soonest first. A tag filter
-    -- narrows visible before the cut (see FilterableByTag on UpcomingAll).
-    -- The stream IS this one set: followed events do not form a second set
-    -- beside it. A followed event beyond the cut is out of the stream — it
-    -- stays visible on MyEvents, one link away.
-    let stream = first_n(visible, config.home_list_size)      -- black box: the first n in ascending starts_at
+    -- The next config.home_days Athens days of them, soonest first: every
+    -- event starting from Athens midnight today up to, but not including,
+    -- midnight five days later. A tag filter narrows visible before the
+    -- window (see FilterableByTag on UpcomingAll). The stream IS this one
+    -- set: followed events do not form a second set beside it. A followed
+    -- event outside the window stays visible on MyEvents, one link away.
+    let stream = visible where starts_at < athens_day_start(now) + config.home_days
 
     exposes:
         for e in stream:
@@ -604,15 +605,19 @@ surface Home {
         UpcomingAll
         MyEvents when account != null
 
-    @guarantee TenAtMost
-        -- The home stream never shows more than config.home_list_size events
-        -- in total; the founder chose the number and it is not a setting.
-        -- There is no pagination: the rest is one link away on UpcomingAll.
+    @guarantee FiveDays
+        -- The home stream covers today and the next four Athens days: every
+        -- event starting from athens_day_start(now) up to, but not including,
+        -- midnight five days later. The founder chose five and it is not a
+        -- setting. There is no event cap and no pagination: the rest is one
+        -- link away on UpcomingAll.
     -- 2026-12-01: the founder replaced the two-column home (Upcoming beside a
     -- My feed column, guarantee SideBySide) with one stream of date cards. A
     -- followed event is no longer pulled out into a column of its own; it is
-    -- marked where it sits in the stream, and a follow beyond the ten-event
-    -- cut is visible on MyEvents instead.
+    -- marked where it sits in the stream.
+    -- 2026-12-07: the founder replaced the ten-event cut with this five-day
+    -- window: ten rows could stop on day three, so the stream ended before
+    -- the rest of the week.
     @guarantee DateCards
         -- The stream renders as one flat card per Athens day, chronological,
         -- each card holding that day's rows under the day heading. Days are
@@ -640,8 +645,9 @@ surface Home {
         -- feed →" to /mine beside it, which is how MyEvents stays reachable
         -- now that no column links to it. Empty-stream copy: without a
         -- session, "Follow an event and it starts a list on this device. No
-        -- sign-up, no email."; with a session, "No upcoming events yet. Check
-        -- back soon.", or the tag's own empty line under a filter. Every row
+        -- sign-up, no email."; with a session, "No events in the next five
+        -- days. Check back soon.", or the tag's own "No {tag} events in the
+        -- next five days. Check back soon." under a filter. Every row
         -- carries the Follow toggle and a plain Hide link-button (a hidden
         -- event leaves the list at once), labelled "Follow" until pressed,
         -- then "Following" with a check mark drawn by the stylesheet
