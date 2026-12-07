@@ -13,7 +13,8 @@
 # repeating event: one date for every ticked weekday from date to until, all
 # at the same time. `weekdays` is a comma list like mon,tue,sat; empty means
 # every day. Running the file twice is safe: an event
-# that already exists (same curator, title and day) is reported as skipped.
+# that already exists (same curator, title and day) is reported as skipped;
+# any other validation failure is reported as rejected and fails the run.
 set -euo pipefail
 
 link=${1:?usage: seed/seed.sh <secret-link> <events.tsv>}
@@ -58,7 +59,10 @@ while IFS=$'\x1f' read -r title date time venue price tags desc l1 u1 l2 u2 l3 u
   case $code in
     303*) echo "created  ${code#303 }"; created=$((created+1)) ;;
     422*) msg=$(grep -o '<li><a href="#[a-z_0-9]*">[^<]*' "$body" | sed 's/.*">//' | paste -sd ' ')
-          echo "skipped  $title — ${msg:-duplicate}"; skipped=$((skipped+1)) ;;
+          case $msg in
+            *"already posted"*) echo "skipped  $title — $msg"; skipped=$((skipped+1)) ;;
+            *) echo "rejected $title — $msg" >&2; failed=$((failed+1)) ;;
+          esac ;;
     *)    echo "failed   $title — HTTP ${code%% *}" >&2; failed=$((failed+1)) ;;
   esac
 done < <(grep -v '^#' "$file" | tr '\t' '\037')

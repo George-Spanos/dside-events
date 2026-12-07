@@ -19,7 +19,13 @@ import urllib.request
 
 REPO = pathlib.Path.home() / "dside-events"
 REPORT = REPO / "seed" / "venue-watch-report.txt"
+# Machine-readable snapshot the auto-publisher pushes to production.
+DRAFT = REPO / "seed" / "drafts" / "auto" / "more-com.tsv"
 PROD_URL = "https://events.dside.studio"
+
+TSV_HEADER = ["title", "date", "time", "venue", "price", "tags", "description",
+              "label1", "url1", "label2", "url2", "label3", "url3",
+              "until", "weekdays"]
 
 # more.com venue-name filters (substring match, what seed/fetch.py --venue takes).
 VENUES = ["Theatre of NO", "Half Note", "Spiti Art Bar"]
@@ -64,18 +70,68 @@ def fetch_venue(venue):
     return rows
 
 
+def cell(v):
+    """One TSV cell: tabs/newlines in a field would corrupt the row."""
+    return " ".join(str(v or "").split())
+
+
+def clip(s, limit=500):
+    """Truncate a description on a word boundary (never mid-word)."""
+    s = cell(s)
+    if len(s) <= limit:
+        return s
+    cut = s[:limit].rstrip()
+    sp = cut.rfind(" ")
+    return cut[:sp].rstrip() if sp > 0 else cut
+
+
+def write_draft(rows):
+    """Full regenerated snapshot: header comments + one row per upcoming show."""
+    DRAFT.parent.mkdir(parents=True, exist_ok=True)
+    out = ["# auto-source: more-com",
+           f"# generated: {dt.datetime.now(dt.UTC):%Y-%m-%dT%H:%M:%SZ}",
+           "# " + "\t".join(TSV_HEADER)]
+    out.extend("\t".join(r) for r in rows)
+    DRAFT.write_text("\n".join(out) + "\n")
+
+
 def main():
     titles = known_titles()
     known = {norm(t) for t in titles}
     lines = [f"venue watch {dt.datetime.now(dt.UTC):%Y-%m-%d %H:%M} UTC",
              f"{len(known)} titles known (prod + seed/*.tsv)"]
     new = 0
+    today = dt.date.today().isoformat()
+    draft_rows = []
+    seen_rows = set()
     for venue in VENUES:
         try:
             rows = fetch_venue(venue)
         except Exception as e:  # report, don't die: other venues still checked
             lines.append(f"\n== {venue}: FETCH FAILED: {e}")
             continue
+        # Spiti Art Bar is owned by the mood-spiti watcher: its shows are
+        # excluded here so the two sources never emit the same event.
+        for r in rows:
+            for s in r.get("shows") or []:
+                svenue = s.get("venue") or r.get("venue") or venue
+                if "spiti art bar" in svenue.casefold():
+                    continue
+                if s.get("sold_out"):
+                    continue
+                day = s.get("day") or ""
+                if not day or day < today:
+                    continue
+                row = [cell(r.get("title", "")), day, cell(s.get("time", "")),
+                       cell(svenue), cell(r.get("price", "")),
+                       cell(r.get("tag") or "concert"), clip(r.get("description", "")),
+                       "Tickets (more.com)", cell(r.get("url", "")),
+                       "", "", "", "", "", ""]
+                key = "\t".join(row)
+                if key in seen_rows:
+                    continue
+                seen_rows.add(key)
+                draft_rows.append(row)
         fresh = [r for r in rows if norm(r.get("title", "")) not in known]
         lines.append(f"\n== {venue}: {len(rows)} listing(s), {len(fresh)} not yet on the site")
         for r in fresh:
@@ -87,6 +143,14 @@ def main():
             if r.get("url"):
                 lines.append(f"       {r['url']}")
     lines.append(f"\ntotal new: {new}")
+    # Drafts are load-bearing now: a write failure fails the watcher.
+    try:
+        write_draft(draft_rows)
+    except Exception as e:
+        lines.append(f"\nDRAFT WRITE FAILED: {e}")
+        REPORT.write_text("\n".join(lines) + "\n")
+        print("\n".join(lines))
+        sys.exit(2)
     REPORT.write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     sys.exit(1 if new else 0)
