@@ -33,8 +33,6 @@ type EventRow struct {
 	Price       string
 	Followers   int
 	Tags        []string
-	PosterName  string
-	PosterSlug  string
 	SeriesID    int64 // shared by every date of a repeating event; 0 when standalone
 	SeriesCount int
 	Following   bool   // the viewer follows the event
@@ -83,7 +81,7 @@ type homePage struct {
 
 func row(e store.Event) EventRow {
 	return EventRow{Slug: e.Slug, Title: e.Title, Start: e.StartsAt, Venue: e.Venue, Price: e.Price, Followers: e.Followers,
-		Tags: e.Tags, PosterName: e.PosterName, PosterSlug: e.PosterSlug, SeriesID: e.SeriesID, SeriesCount: e.SeriesCount}
+		Tags: e.Tags, SeriesID: e.SeriesID, SeriesCount: e.SeriesCount}
 }
 
 // rows converts past events: no toggle.
@@ -299,7 +297,6 @@ type eventView struct {
 	Tags        []string
 	Links       []store.Link
 	Past        bool
-	Poster      posterRef
 	SeriesID    int64
 	SeriesCount int
 }
@@ -323,7 +320,7 @@ func (s *Server) event(w http.ResponseWriter, r *http.Request) error {
 	}
 	past := e.StartsAt.Before(s.midnight(time.Now()))
 	view := eventView{Slug: e.Slug, Title: e.Title, Start: e.StartsAt, Venue: e.Venue, Price: e.Price,
-		Description: e.Description, Tags: e.Tags, Links: e.Links, Past: past, Poster: posterRef{e.PosterName, e.PosterSlug},
+		Description: e.Description, Tags: e.Tags, Links: e.Links, Past: past,
 		SeriesID: e.SeriesID, SeriesCount: e.SeriesCount}
 	canonical := s.eventCanonical(r.Context(), view)
 	base := s.base(r)

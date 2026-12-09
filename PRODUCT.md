@@ -12,7 +12,7 @@ web
 
 They browse without an account and never asked for one. The first press of Follow starts an anonymous account in a cookie; there is no sign-up, no email, and no personal data at any point.
 
-**Secondary: curators (posters)** — artists and people the founder knows personally, whitelisted by hand through the CLI, which prints their secret login link. They post events. They are public: their name appears on every event they post and is the trust signal for it.
+**Secondary: curators (posters)** — artists and people the founder knows personally, whitelisted by hand through the CLI, which prints their secret login link. They post events and have a page of their own events; the events themselves never name who posted them (founder ruling 2026-12-10).
 
 ## Product Purpose
 

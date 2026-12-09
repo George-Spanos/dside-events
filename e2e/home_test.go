@@ -229,8 +229,8 @@ func TestRow_NoCountUntilSomeoneFollows(t *testing.T) {
 	slug := createEvent(t, asPoster(t, poster1), f)
 	alice := newUser(t)
 
-	// A zero under a curator's name reads as a score, ten rows deep
-	// (founder, 2026-09-06). Nobody yet means the line is not there.
+	// A zero reads as a score, ten rows deep (founder, 2026-09-06).
+	// Nobody yet means the line is not there.
 	row := rowFor(alice.get("/upcoming").Body, slug)
 	if row == "" {
 		t.Fatalf("/upcoming has no row for /e/%s", slug)
@@ -250,17 +250,17 @@ func TestRow_NoCountUntilSomeoneFollows(t *testing.T) {
 	}
 }
 
-// spec: Home, UpcomingAll, Event.follower_count, Poster
+// spec: Home, UpcomingAll, Event.follower_count
 func TestRow_MetaLineOrder(t *testing.T) {
 	f := validEvent(t, tomorrow())
 	f.Title = uniqTitle(t, "Ordered")
 	f.Venue, f.Price = uniqTitle(t, "Venue"), "€12"
 	slug := createEvent(t, asPoster(t, poster1), f)
 
-	// The founder fixed the row at five lines on 2026-09-06 and their order
-	// with it: the follower count no longer sits directly under the curator's
-	// name, and the name ends the row. Order is the whole obligation here, so
-	// assert the sequence rather than mere presence.
+	// The founder fixed the row's line order on 2026-09-06 (title, tags,
+	// venue, price, follower count) and on 2026-12-10 removed the source
+	// line from the UI. Order is the whole obligation here, so assert the
+	// sequence rather than mere presence.
 	// Follow it first: the count line only exists once someone follows
 	// (founder, 2026-09-06), and its position is half of what this asserts.
 	alice := newUser(t)
@@ -272,7 +272,7 @@ func TestRow_MetaLineOrder(t *testing.T) {
 	if row == "" {
 		t.Fatalf("/upcoming has no row for /e/%s", slug)
 	}
-	want := []string{f.Title, f.Tags[0], f.Venue, "€12", "1 following", poster1.Name}
+	want := []string{f.Title, f.Tags[0], f.Venue, "€12", "1 following"}
 	at := -1
 	for _, s := range want {
 		i := strings.Index(row, s)
@@ -280,7 +280,7 @@ func TestRow_MetaLineOrder(t *testing.T) {
 			t.Fatalf("row lacks %q\nrow: %s", s, snippet(row))
 		}
 		if i < at {
-			t.Errorf("row has %q out of order (want title, tags, venue, price, count, curator)\nrow: %s", s, snippet(row))
+			t.Errorf("row has %q out of order (want title, tags, venue, price, count)\nrow: %s", s, snippet(row))
 		}
 		at = i
 	}

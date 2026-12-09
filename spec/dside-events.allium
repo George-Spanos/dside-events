@@ -47,7 +47,7 @@ entity Account {
     -- Fields
     key: String                             -- the secret-link credential: config.key_length random bytes, base64url; the only identifier the account has
     role: Role
-    name: String when role = poster         -- public curator name, the trust signal
+    name: String when role = poster         -- curator name, shown only on the curator's own page
     slug: String when role = poster         -- public curator identifier
     created_at: Timestamp
 
@@ -583,8 +583,6 @@ surface Home {
             e.follower_count
             e.series_count
             e.tags
-            e.poster.name
-            e.poster.slug
         -- Per Athens day d in stream: the number of d's events the account
         -- follows (absent when zero; see YoursCount).
 
@@ -601,7 +599,6 @@ surface Home {
     related:
         for e in stream:
             EventDetail(e)
-            PosterPage(e.poster)
         UpcomingAll
         MyEvents when account != null
 
@@ -657,13 +654,13 @@ surface Home {
         -- the text it sits under, because it cannot be undone from this
         -- surface. The follower count reads "{n} following" and is shown only
         -- once someone follows: at zero the line is absent and the row is
-        -- four lines, growing to five with the first follow. (The founder
-        -- fixed the row at five lines with zero included; on 2026-09-06 he
-        -- ruled the order as title, tags, "venue, price", "{n} following",
-        -- curator, so the count no longer sits under the curator's name and
-        -- the name ends the row, and then that a zero is not worth showing
-        -- anywhere — ten rows of "0 following" above ten curator names read
-        -- as a scoreboard, which is the thing the product exists to avoid.)
+        -- three lines, growing to four with the first follow. (The founder
+        -- fixed the row's order on 2026-09-06 as title, tags, "venue, price",
+        -- "{n} following", curator, and then ruled that a zero is not worth
+        -- showing anywhere — ten rows of "0 following" read as a scoreboard,
+        -- which is the thing the product exists to avoid. On 2026-12-10 he
+        -- removed the curator line: source attribution stays in the data,
+        -- never in the UI.)
         -- Filters are plain text links. Pages are served with Cache-Control:
         -- no-store.
 
@@ -688,8 +685,6 @@ surface UpcomingAll {
             e.follower_count
             e.series_count
             e.tags
-            e.poster.name
-            e.poster.slug
 
     provides:
         StartAccount(visitor) when visitor.session = null
@@ -705,7 +700,6 @@ surface UpcomingAll {
     related:
         for e in visible:
             EventDetail(e)
-            PosterPage(e.poster)
 
     @guarantee UpcomingOnly
         -- Only events on or after the current Athens day appear; past events
@@ -748,8 +742,6 @@ surface EventDetail {
         event.tags
         event.links
         event.description
-        event.poster.name
-        event.poster.slug
         event.follower_count
         event.series_count
         event.is_upcoming
@@ -768,15 +760,13 @@ surface EventDetail {
             when event.poster = account
 
     related:
-        PosterPage(event.poster)
         EventEditor(event)
             when event.poster = account
 
     @guarantee SlugImmutable
         -- The event URL never changes after creation, including across edits.
-    @guarantee PosterIsPublic
-        -- Every event page names the curator who posted it and links to
-        -- their page; the name is the trust signal.
+    -- 2026-12-10: the founder removed source attribution from the UI. The
+    -- poster relation stays in the data model; no public page names it.
     @guarantee HiddenIsPrivate
         -- The hidden state is shown only to the account that set it, as
         -- "Hidden from Upcoming." with a clear action; the public count
@@ -791,7 +781,7 @@ surface EventDetail {
         -- until pressed, then "Hidden" (state=hide, pressed state=clear); both
         -- carry aria-pressed. The counter reads "{n} following", and at zero
         -- is not shown at all (founder, 2026-09-06: nobody yet is not news,
-        -- and a zero beside a curator's name reads as a score); on a past
+        -- and a zero reads as a score); on a past
         -- event "{n} followed", likewise absent at zero (formerly "Nobody
         -- following yet" / "Nobody followed").
         -- A press without a session fires StartAccount and then
@@ -837,8 +827,6 @@ surface PosterPage {
             e.follower_count
             e.series_count
             e.tags
-            e.poster.name
-            e.poster.slug
         for e in past:
             e.slug
             e.title
@@ -859,7 +847,6 @@ surface PosterPage {
     related:
         for e in upcoming:
             EventDetail(e)
-            PosterPage(e.poster)
         for e in past:
             EventDetail(e)
 
@@ -868,7 +855,10 @@ surface PosterPage {
         -- Upcoming ascending, then Past descending. Upcoming rows carry the
         -- Follow toggle; past rows carry none and read "{n} followed" when the
         -- count is not zero. A press without a session fires StartAccount and
-        -- then FollowEvent in the same request.
+        -- then FollowEvent in the same request. This page is not linked from
+        -- any event row or event page: the curator's name is never shown
+        -- beside an event (founder, 2026-12-10). Posters reach it from
+        -- /account.
 
 }
 
@@ -891,8 +881,6 @@ surface MyEvents {
             e.follower_count
             e.series_count
             e.tags
-            e.poster.name
-            e.poster.slug
         for e in past:
             e.slug
             e.title
@@ -921,7 +909,6 @@ surface MyEvents {
     related:
         for e in upcoming:
             EventDetail(e)
-            PosterPage(e.poster)
         for e in past:
             EventDetail(e)
         for e in hidden:

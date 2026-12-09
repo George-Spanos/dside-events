@@ -103,8 +103,9 @@ func TestEventDetail_ShowsAllPublicFields(t *testing.T) {
 	assertContains(t, r, "Listen")
 	// A link without a label is labelled with its host.
 	assertContains(t, r, "music.example.test")
-	assertContains(t, r, poster1.Name)
-	assertContains(t, r, `href="/p/`+poster1.Slug+`"`)
+	// Founder ruling 2026-12-10: the UI never names the source that posted.
+	assertNotContains(t, r, "Posted by")
+	assertNotContains(t, r, `href="/p/`)
 	assertNotContains(t, r, `class="count"`)
 	assertHeaderContains(t, r, "Cache-Control", "no-store")
 }

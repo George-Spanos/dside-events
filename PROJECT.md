@@ -28,7 +28,7 @@ Most individuals just want to discover events that might interest them.
 - One post per event; editing yes, reposting no. Slug/URL immutable.
 - Hiding an event stays private; nobody else sees it.
 - Following an event is public: the event shows how many follow it.
-- Posters are PUBLIC curators: their name is the trust signal. Event pages show who posted.
+- Posters are curators; the events they post never name them. Attribution stays in the database and on the poster's own page, linked only from their account.
 - No notifications. Users should open the app to see updates.
 - App should be a PWA.
 - Everyone browses without an account; pressing Follow starts one.

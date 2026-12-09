@@ -15,9 +15,9 @@
 {{if not .Event.Past}}<p><a href="/e/{{.Event.Slug}}/calendar.ics">Add to calendar</a><span data-share hidden> · <button type="button" class="linklike" aria-live="polite" data-copy="{{.ShareURL}}" data-done="Copied" data-failed="Copy failed">Share</button></span></p>{{end}}
 {{with .Event.Links}}<ul class="links">{{range .}}<li><a href="{{.URL}}" rel="noopener">{{.Label}}<span aria-hidden="true"> ↗</span></a></li>{{end}}</ul>{{end}}
 {{with paragraphs .Event.Description}}<div class="desc">{{range .}}<p>{{.}}</p>{{end}}</div>{{end}}
-<hr>
-<p>Posted by <a href="/p/{{.Event.Poster.Slug}}">{{.Event.Poster.Name}}</a>{{if .CanEdit}} · <a href="/e/{{.Event.Slug}}/edit">Edit event</a>{{end}}</p>
-{{if .CanEdit}}<form method="post" action="/e/{{.Event.Slug}}/delete">
+{{if .CanEdit}}<hr>
+<p><a href="/e/{{.Event.Slug}}/edit">Edit event</a></p>
+<form method="post" action="/e/{{.Event.Slug}}/delete">
   <label class="check"><input type="checkbox" name="confirm" value="1" required> I understand this can't be undone</label>
   <button>Delete event</button>
 </form>{{end}}

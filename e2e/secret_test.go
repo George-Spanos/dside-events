@@ -450,8 +450,8 @@ func TestPosterLink_LogsInAsPoster(t *testing.T) {
 	slug := createEvent(t, p, f)
 	r = anon(t).get("/e/" + slug)
 	assertStatus(t, r, 200)
-	assertContains(t, r, poster1.Name)
-	assertContains(t, r, `href="/p/`+poster1.Slug+`"`)
+	assertContains(t, r, f.Title)
+	assertNotContains(t, r, "Posted by")
 
 	// Each opening is a fresh session; the earlier one stays valid.
 	q := asPoster(t, poster1)

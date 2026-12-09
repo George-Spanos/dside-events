@@ -56,7 +56,6 @@ func TestCreateEvent_Success(t *testing.T) {
 	assertContains(t, r, `href="/?tag=concert"`)
 	assertContains(t, r, `href="/?tag=theater"`)
 	assertContains(t, r, `href="`+f.LinkURLs[0]+`"`)
-	assertContains(t, r, poster1.Name)
 
 	v := anon(t)
 	assertListed(t, v, "/upcoming", f.Title)
@@ -178,10 +177,10 @@ func TestCreateEvent_SameTitleOtherPosterAllowed(t *testing.T) {
 	v := anon(t)
 	r := v.get("/e/" + slug1)
 	assertStatus(t, r, 200)
-	assertContains(t, r, poster1.Name)
+	assertContains(t, r, f.Title)
 	r = v.get("/e/" + slug2)
 	assertStatus(t, r, 200)
-	assertContains(t, r, poster2.Name)
+	assertContains(t, r, f.Title)
 }
 
 // spec: CreateEvent, EventDetail
